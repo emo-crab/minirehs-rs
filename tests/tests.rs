@@ -146,3 +146,81 @@ fn group_is_shareable() {
     }
   });
 }
+
+use minirehs::Anchor;
+
+fn info(patterns: &[&str], opts: minirehs::Options) -> Group {
+  Group::build(patterns, opts).expect("build")
+}
+
+#[test]
+fn pattern_info_expression_and_flags() {
+  let g = info(
+    &["(?i)foo", "^bar$", "baz"],
+    Options::new().case_insensitive(true).dot_all(true),
+  );
+  let infos = g.patterns_info();
+  assert_eq!(infos.len(), 3);
+  assert_eq!(infos[0].expression, "(?i)foo");
+  assert!(infos[0].case_insensitive);
+  assert!(infos[0].dot_all);
+  assert!(!infos[0].multiline);
+  for i in infos {
+    assert!(i.case_insensitive, "group case_insensitive applies to all");
+    assert!(i.dot_all);
+  }
+  assert_eq!(g.pattern_info(1).expression, "^bar$");
+}
+
+#[test]
+fn anchor_classification() {
+  let g = info(
+    &["^a", "a$", "^a$", "a", "(?i)^foo", r"\Abar\z", "x[0-9]"],
+    Options::new(),
+  );
+  let anchors: Vec<Anchor> = g.patterns_info().iter().map(|i| i.anchored).collect();
+  assert_eq!(
+    anchors,
+    vec![
+      Anchor::Start,
+      Anchor::End,
+      Anchor::Both,
+      Anchor::None,
+      Anchor::Start,
+      Anchor::Both,
+      Anchor::None,
+    ]
+  );
+}
+
+#[test]
+fn pattern_info_consistent_with_group_options() {
+  let g = info(&["x"], Options::new().multiline(true).existence_only(true));
+  let i = g.pattern_info(0);
+  assert!(i.multiline);
+  assert!(!i.case_insensitive);
+  assert!(!i.dot_all);
+}
+
+// Known M1 limitation, pinned by test: the Go oracle (`re.FindAllIndex([]byte)`)
+// treats \w/\d/\s/\b as ASCII, while the Rust `regex` string engine treats them
+// as Unicode classes. They agree on pure-ASCII input and on `.`/ranges/literals/
+// case-folding; they diverge only on non-ASCII \w/\d/\s/\b membership.
+#[test]
+fn document_unicode_class_divergence() {
+  let g = info(&["\\w+"], Options::new());
+  let data = "caf\u{00e9} abc";
+  let hits = g.find(data);
+  // Rust unicode \w matches the whole "café" run; Go ascii \w would match only "caf".
+  assert_eq!(
+    hits.iter().map(|m| (m.from, m.to)).collect::<Vec<_>>(),
+    vec![(Some(0), Some(5)), (Some(6), Some(9))],
+    "unicode \\w: café(5 bytes) then abc"
+  );
+  // On pure-ASCII input the two engines agree exactly.
+  let ascii = g.find("caf abc");
+  assert_eq!(
+    ascii.iter().map(|m| (m.from, m.to)).collect::<Vec<_>>(),
+    vec![(Some(0), Some(3)), (Some(4), Some(7))]
+  );
+}

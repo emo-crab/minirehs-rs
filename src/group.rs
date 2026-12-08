@@ -8,6 +8,7 @@ use crate::errors::{Error, Result};
 use crate::Match;
 use crate::info::GroupInfo;
 use crate::options::Options;
+use crate::pattern_info::PatternInfo;
 
 /// A set of regular expressions compiled once and scanned together.
 ///
@@ -18,6 +19,7 @@ use crate::options::Options;
 #[derive(Clone)]
 pub struct Group {
   patterns: Vec<String>,
+  pattern_infos: Vec<PatternInfo>,
   options: Options,
   plan: Arc<dyn ScanPlan>,
 }
@@ -58,8 +60,19 @@ impl Group {
       }
     };
     let plan = backend.compile(&options, &patterns, 0)?;
+    let pattern_infos = patterns
+      .iter()
+      .map(|expression| PatternInfo {
+        expression: expression.clone(),
+        case_insensitive: options.case_insensitive_enabled(),
+        dot_all: options.dot_all_enabled(),
+        multiline: options.multiline_enabled(),
+        anchored: PatternInfo::from_expression(expression),
+      })
+      .collect();
     Ok(Self {
       patterns,
+      pattern_infos,
       options,
       plan,
     })
@@ -110,6 +123,16 @@ impl Group {
   /// All compiled pattern expressions, in compile order.
   pub fn patterns(&self) -> &[String] {
     &self.patterns
+  }
+
+  /// Compile-time information for every pattern, in compile order.
+  pub fn patterns_info(&self) -> &[PatternInfo] {
+    &self.pattern_infos
+  }
+
+  /// Compile-time information for the pattern at zero-based `index`.
+  pub fn pattern_info(&self, index: usize) -> &PatternInfo {
+    &self.pattern_infos[index]
   }
 
   /// The number of patterns in this group.

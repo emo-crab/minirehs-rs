@@ -32,6 +32,7 @@ mod info;
 mod r#match;
 mod match_any;
 mod options;
+mod pattern_info;
 
 pub use errors::{Error, Result};
 pub use group::Group;
@@ -39,3 +40,4 @@ pub use info::GroupInfo;
 pub use r#match::Match;
 pub use match_any::match_any;
 pub use options::{Backend, Options};
+pub use pattern_info::{Anchor, PatternInfo};

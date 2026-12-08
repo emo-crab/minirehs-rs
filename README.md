@@ -98,6 +98,25 @@ Options (builder style, all optional, Go-upstream defaults):
 Hit offsets are byte offsets into the input, half-open `[from, to)`, exactly
 like the Go upstream.
 
+`Group::patterns_info()` / `Group::pattern_info(i)` expose per-pattern
+compile-time metadata (`PatternInfo`): the expression, the effective flag
+attributes, and a conservative top-level anchoring classification (`Anchor`)
+consumed by the prefiltering backends in later releases.
+
+### Semantic note (unicode classes)
+
+The Go upstream stdlib backend verifies with `regexp.FindAllIndex([]byte)`,
+whose `\w`/`\d`/`\s`/`\b` are **ASCII** classes while `.` and negated classes
+are **rune-aware** (byte offsets). The Rust `regex` string engine matches the
+Go oracle byte-for-byte on pure-ASCII input and for `.`/ranges/literals/
+case-folding; it diverges from Go **only** in the *Unicode vs ASCII
+membership* of `\w`/`\d`/`\s`/`\b` on non-ASCII text (e.g. `\w+` over
+`"café"` yields `café` here but `caf` in Go). No single Rust engine mode
+reproduces Go's exact hybrid; this is a known, pinned divergence
+(`tests/tests.rs::document_unicode_class_divergence`) and does not affect the
+M1 differential corpus (ASCII). Byte-level backends (M2/M3) must decide their
+class semantics before byte-exact unicode parity.
+
 ## Getting Started
 
 ```sh
