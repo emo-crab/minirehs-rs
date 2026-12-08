@@ -1,11 +1,11 @@
 /// The effective compile attributes and a conservative anchoring classification
 /// of one pattern in a group.
 ///
-/// Built once at [`Group::build`](crate::Group::build). The stdlib backend
-/// applies the group options uniformly, so the flag fields report those
-/// effective options. The stdlib backend does not pre-filter, so anchoring here
-/// is informational and conservative (top-level anchors only); the
-/// prefiltering backends compute exact anchoring from the parsed syntax in M2.
+/// Built once at [`Group::build`](crate::Group::build). The group options
+/// are applied uniformly, so the flag fields report those effective options.
+/// The mvs backend derives anchoring from the parsed HIR (top-level text and
+/// line anchors); the stdlib backend keeps the conservative top-level string
+/// classification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatternInfo {
   /// The pattern expression exactly as supplied to the group.
@@ -20,14 +20,12 @@ pub struct PatternInfo {
   pub anchored: Anchor,
 }
 
-/// A conservative anchoring classification of a pattern.
+/// An anchoring classification of a pattern.
 ///
-/// Computed from top-level anchors only (after stripping a leading `(?...)`
-/// flags group). `Start` means the pattern cannot match before the input (or a
-/// line, under multiline), `End` means it cannot match past the end, `Both`
-/// means it is pinned to the whole input (or line). This is an approximation
-/// for the stdlib backend; exact anchoring is derived from the parsed syntax
-/// by the prefiltering backends.
+/// `Start` means the pattern cannot match before the input (or a line, under
+/// multiline), `End` means it cannot match past the end, `Both` means it is
+/// pinned to the whole input (or line). The mvs backend derives it from the
+/// parsed HIR; the stdlib backend approximates it from the top-level string.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Anchor {
   /// No top-level anchor; the pattern may match anywhere.
@@ -41,6 +39,19 @@ pub enum Anchor {
   Both,
 }
 
+impl Anchor {
+  /// Builds the classification from the `(anchored_at_start, anchored_at_end)`
+  /// flags computed by a backend.
+  pub(crate) fn from_parts(start: bool, end: bool) -> Self {
+    match (start, end) {
+      (true, true) => Self::Both,
+      (true, false) => Self::Start,
+      (false, true) => Self::End,
+      (false, false) => Self::None,
+    }
+  }
+}
+
 impl PatternInfo {
   /// Classifies the top-level anchoring of `expression`.
   ///
@@ -50,12 +61,7 @@ impl PatternInfo {
     let body = skip_flags_group(expression);
     let start = body.starts_with('^') || body.starts_with(r"\A");
     let end = body.ends_with('$') || body.ends_with(r"\z");
-    match (start, end) {
-      (true, true) => Anchor::Both,
-      (true, false) => Anchor::Start,
-      (false, true) => Anchor::End,
-      (false, false) => Anchor::None,
-    }
+    Anchor::from_parts(start, end)
   }
 }
 

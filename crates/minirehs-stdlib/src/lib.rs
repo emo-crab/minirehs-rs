@@ -11,4 +11,4 @@ mod plan;
 mod tests;
 
 pub use errors::StdlibError;
-pub use plan::{Hit, Plan, run};
+pub use plan::{Hit, Plan, find_hits, is_match, run};

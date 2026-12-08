@@ -49,8 +49,8 @@ C SIMD kernels. Matching semantics follow RE2 (leftmost, no backtracking).
 
 | Backend  | Status    | Strategy                                                        |
 | -------- | --------- | --------------------------------------------------------------- |
+| `mvs`    | shipped   | Glushkov bit-parallel NFA + Aho-Corasick literal prefilter (default) |
 | `stdlib` | shipped   | per-pattern `regex` crate matching; correctness oracle and baseline |
-| `mvs`    | planned   | Glushkov bit-parallel NFA + literal prefilter (default upstream)  |
 | `engine` | planned   | Teddy-style multi-literal prefilter + neighborhood verification  |
 
 All backends must produce byte-identical hit sets for the same pattern set and
@@ -92,16 +92,19 @@ Options (builder style, all optional, Go-upstream defaults):
 - `existence_only(bool)` — report which patterns hit without offsets
   (`from`/`to` are `None`; the Go upstream reports `From`/`To` as `-1`)
 - `with_min_literal_len(usize)` — prefilter literal-length threshold
-- `with_backend(Backend)` — select `stdlib` (today) or the planned
-  `mvs`/`engine` (currently an explicit error, never a silent fallback)
+- `with_backend(Backend)` — select a backend. `mvs` is the default
+  (Glushkov bit-parallel NFA + literal prefilter); `stdlib` is the per-pattern
+  oracle/baseline; `engine` is reserved for a later release (an explicit
+  error, never a silent fallback)
 
 Hit offsets are byte offsets into the input, half-open `[from, to)`, exactly
 like the Go upstream.
 
 `Group::patterns_info()` / `Group::pattern_info(i)` expose per-pattern
 compile-time metadata (`PatternInfo`): the expression, the effective flag
-attributes, and a conservative top-level anchoring classification (`Anchor`)
-consumed by the prefiltering backends in later releases.
+attributes, and a top-level anchoring classification (`Anchor`) — derived from
+the parsed HIR by the mvs backend, approximated from the expression by the
+stdlib backend.
 
 ### Semantic note (unicode classes)
 
@@ -146,7 +149,7 @@ requires a Go toolchain and the upstream checkout and is not part of
 ## Roadmap
 
 - [x] M1 — skeleton, core model, stdlib oracle backend, Go differential baseline
-- [ ] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets)
+- [x] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets, default)
 - [ ] M3 — `engine` backend (Teddy-style prefilter, neighborhood verification, scalar Aho-Corasick fallback)
 - [ ] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
 

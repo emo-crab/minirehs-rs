@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+use minirehs_mvs::MvsError;
 use minirehs_stdlib::StdlibError;
 
 /// The error type of the minirehs public API.
@@ -26,6 +27,10 @@ pub enum Error {
     /// The requested backend name.
     backend: String,
   },
+
+  /// A pattern could not be compiled by the mvs backend.
+  #[error(transparent)]
+  Mvs(#[from] MvsError),
 }
 
 /// Convenience result type alias for the public API.

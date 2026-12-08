@@ -4,6 +4,18 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- M2: `mvs` backend as the default (Glushkov bit-parallel NFA over a compressed
+  rune alphabet, Aho-Corasick required-literal prefilter, existence fast-path
+  with sentinel offsets, precise offsets via the shared `regex` matcher so hit
+  sets are byte-identical to the stdlib oracle)
+- `crates/minirehs-mvs` crate; `PatternInfo.anchored` now derived from parsed HIR
+  for the mvs backend
+- Differential test `tests/mvs_diff.rs` (mvs vs stdlib, both reporting modes,
+  anchored/width/case/no-literal rule sets) and first criterion throughput
+  benchmark `benches/throughput.rs` (baseline in `RUNTIME.md`)
+
 ## [0.1.0] - 2026.12.08
 
 ### Added

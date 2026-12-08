@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use minirehs_mvs::MvsPlan;
 use minirehs_stdlib::Plan;
 
 use crate::backend::{Backend, ScanPlan};
@@ -8,7 +9,7 @@ use crate::errors::{Error, Result};
 use crate::Match;
 use crate::info::GroupInfo;
 use crate::options::Options;
-use crate::pattern_info::PatternInfo;
+use crate::pattern_info::{Anchor, PatternInfo};
 
 /// A set of regular expressions compiled once and scanned together.
 ///
@@ -21,6 +22,8 @@ pub struct Group {
   patterns: Vec<String>,
   pattern_infos: Vec<PatternInfo>,
   options: Options,
+  /// Patterns verified on every scan (no usable literal); `num_always_on`.
+  always_on: usize,
   plan: Arc<dyn ScanPlan>,
 }
 
@@ -48,32 +51,30 @@ impl Group {
     }
     let backend: Arc<dyn Backend> = match options.backend() {
       crate::Backend::Stdlib => Arc::new(StdlibBackend),
-      crate::Backend::Mvs => {
-        return Err(Error::BackendNotImplemented {
-          backend: "mvs".to_owned(),
-        });
-      }
+      crate::Backend::Mvs => Arc::new(MvsBackend),
       crate::Backend::Engine => {
         return Err(Error::BackendNotImplemented {
           backend: "engine".to_owned(),
         });
       }
     };
-    let plan = backend.compile(&options, &patterns, 0)?;
+    let (plan, always_on, anchors) = backend.compile(&options, &patterns, 0)?;
     let pattern_infos = patterns
       .iter()
-      .map(|expression| PatternInfo {
+      .enumerate()
+      .map(|(index, expression)| PatternInfo {
         expression: expression.clone(),
         case_insensitive: options.case_insensitive_enabled(),
         dot_all: options.dot_all_enabled(),
         multiline: options.multiline_enabled(),
-        anchored: PatternInfo::from_expression(expression),
+        anchored: anchors[index],
       })
       .collect();
     Ok(Self {
       patterns,
       pattern_infos,
       options,
+      always_on,
       plan,
     })
   }
@@ -150,7 +151,7 @@ impl Group {
     GroupInfo {
       backend: self.options.backend(),
       num_patterns: self.len(),
-      num_always_on: self.len(),
+      num_always_on: self.always_on,
     }
   }
 }
@@ -164,6 +165,50 @@ impl std::fmt::Debug for Group {
   }
 }
 
+struct MvsBackend;
+
+impl Backend for MvsBackend {
+  fn compile(
+    &self,
+    options: &Options,
+    patterns: &[String],
+    _pattern_index: usize,
+  ) -> std::result::Result<(Arc<dyn ScanPlan>, usize, Vec<Anchor>), Error> {
+    let plan = MvsPlan::compile(
+      patterns,
+      options.case_insensitive_enabled(),
+      options.dot_all_enabled(),
+      options.multiline_enabled(),
+      options.min_literal_len(),
+      !options.existence_only_enabled(),
+    )
+    .map_err(Error::Mvs)?;
+    let always_on = plan.num_always_on();
+    let anchors = plan
+      .pattern_anchors()
+      .iter()
+      .map(|&(start, end)| Anchor::from_parts(start, end))
+      .collect();
+    Ok((Arc::new(MvsPlanWrapper { plan }), always_on, anchors))
+  }
+}
+
+struct MvsPlanWrapper {
+  plan: Arc<MvsPlan>,
+}
+
+impl ScanPlan for MvsPlanWrapper {
+  fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool {
+    self.plan.scan(data, &mut |hit| {
+      handler(Match {
+        pattern: hit.pattern,
+        from: hit.from,
+        to: hit.to,
+      })
+    })
+  }
+}
+
 struct StdlibBackend;
 
 impl Backend for StdlibBackend {
@@ -172,7 +217,7 @@ impl Backend for StdlibBackend {
     options: &Options,
     patterns: &[String],
     _pattern_index: usize,
-  ) -> std::result::Result<Arc<dyn ScanPlan>, Error> {
+  ) -> std::result::Result<(Arc<dyn ScanPlan>, usize, Vec<Anchor>), Error> {
     // Recompile each pattern with the group-level flag prefix (Go upstream
     // buildExprWithFlags order: (?i)(?s)(?m)). The stdlib error already
     // carries the failing pattern's index.
@@ -181,7 +226,13 @@ impl Backend for StdlibBackend {
       .map(|p| prefix_flags(p, options))
       .collect::<Vec<_>>();
     let plan = Plan::compile(&prefixed, options.existence_only_enabled())?;
-    Ok(Arc::new(StdlibPlan(plan)))
+    // The stdlib backend pre-filters nothing: every pattern is always-on, and
+    // anchoring stays the conservative top-level classification.
+    let anchors = patterns
+      .iter()
+      .map(|expression| PatternInfo::from_expression(expression))
+      .collect();
+    Ok((Arc::new(StdlibPlan(plan)), patterns.len(), anchors))
   }
 }
 

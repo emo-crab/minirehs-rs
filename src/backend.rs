@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::Match;
 use crate::Options;
 use crate::errors::Error;
+use crate::pattern_info::Anchor;
 
 /// The internal contract a matching backend implements.
 ///
@@ -19,8 +20,12 @@ pub(crate) trait Backend: Send + Sync {
     options: &Options,
     patterns: &[String],
     pattern_index: usize,
-  ) -> std::result::Result<Arc<dyn ScanPlan>, Error>;
+  ) -> std::result::Result<CompiledPlan, Error>;
 }
+
+/// The product of [`Backend::compile`]: the scan-ready plan, the number of
+/// always-on patterns and the per-pattern anchoring flags.
+pub(crate) type CompiledPlan = (Arc<dyn ScanPlan>, usize, Vec<Anchor>);
 
 /// A compiled group plan produced by a [`Backend`].
 pub(crate) trait ScanPlan: Send + Sync {

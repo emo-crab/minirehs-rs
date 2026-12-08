@@ -1,0 +1,17 @@
+[package]
+name = "minirehs-mvs"
+description = "mvs backend of minirehs: Glushkov bit-parallel NFA with a literal prefilter, existence fast-path and precise offsets."
+version = "0.1.0"
+authors = ["root@kali-team.cn"]
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "minirehs_mvs"
+
+[dependencies]
+aho-corasick = "1.1"
+minirehs-stdlib = { path = "../minirehs-stdlib" }
+regex = "1.13"
+regex-syntax = "0.8.12"
+thiserror = "2"

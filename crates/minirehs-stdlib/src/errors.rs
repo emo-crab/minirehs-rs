@@ -14,3 +14,19 @@ pub enum StdlibError {
     message: String,
   },
 }
+
+impl StdlibError {
+  /// The zero-based index of the failing pattern.
+  pub fn pattern_index(&self) -> usize {
+    match self {
+      Self::Compile { index, .. } => *index,
+    }
+  }
+
+  /// The underlying compiler message.
+  pub fn message(&self) -> &str {
+    match self {
+      Self::Compile { message, .. } => message,
+    }
+  }
+}

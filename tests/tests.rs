@@ -114,14 +114,19 @@ fn build_errors() {
   let err = Group::build(["", "ok"], Options::new()).unwrap_err();
   assert!(matches!(err, Error::EmptyExpression { index: 0 }));
 
+  // The default backend is mvs; its compile error carries the pattern index.
   let err = Group::build(["ok", "["], Options::new()).unwrap_err();
   match &err {
-    Error::Backend(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
-    other => panic!("expected backend error, got {other:?}"),
+    Error::Mvs(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
+    other => panic!("expected an mvs compile error, got {other:?}"),
   }
-
-  let err = Group::build(["ok"], Options::new().with_backend(Backend::Mvs)).unwrap_err();
-  assert!(matches!(err, Error::BackendNotImplemented { backend } if backend == "mvs"));
+  // The stdlib backend reports its own compile-error shape.
+  let err = Group::build(["ok", "["], Options::new().with_backend(Backend::Stdlib)).unwrap_err();
+  match &err {
+    Error::Backend(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
+    other => panic!("expected a stdlib compile error, got {other:?}"),
+  }
+  // Engine is reserved for a later release.
   let err = Group::build(["ok"], Options::new().with_backend(Backend::Engine)).unwrap_err();
   assert!(matches!(err, Error::BackendNotImplemented { backend } if backend == "engine"));
 }

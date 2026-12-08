@@ -33,6 +33,11 @@ impl Plan {
   ///
   /// The error carries the zero-based index of the first expression that
   /// fails to compile.
+  /// Whether the pattern at `index` matches anywhere in `data`.
+  pub fn is_match_at(&self, index: usize, data: &str) -> bool {
+    self.patterns[index].is_match(data)
+  }
+
   pub fn compile(expressions: &[String], existence_only: bool) -> Result<Self, StdlibError> {
     let mut patterns = Vec::with_capacity(expressions.len());
     for (index, expr) in expressions.iter().enumerate() {
@@ -129,4 +134,35 @@ pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> boo
     }
   }
   true
+}
+
+/// All hits of the pattern at `index` over `data`, in ascending offset
+/// order (the Go `regexp` non-overlapping all-matches semantics).
+pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
+  if !plan.is_match_at(index, data) {
+    return Vec::new();
+  }
+  if plan.existence_only {
+    return vec![Hit {
+      pattern: index,
+      from: None,
+      to: None,
+    }];
+  }
+  let re = &plan.patterns[index];
+  let mut spans = Vec::new();
+  go_find_all(re, data, &mut spans);
+  spans
+    .into_iter()
+    .map(|(from, to)| Hit {
+      pattern: index,
+      from: Some(from),
+      to: Some(to),
+    })
+    .collect()
+}
+
+/// Whether the pattern at `index` matches anywhere in `data`.
+pub fn is_match(plan: &Plan, index: usize, data: &str) -> bool {
+  plan.is_match_at(index, data)
 }

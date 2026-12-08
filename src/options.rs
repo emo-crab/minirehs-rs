@@ -2,17 +2,19 @@ use std::fmt;
 
 /// The matching backends.
 ///
-/// `Mvs` and `Engine` are reserved for upcoming releases; requesting them
-/// today yields [`crate::Error::BackendNotImplemented`].
+/// `Mvs` is the default: a Glushkov bit-parallel NFA with a literal
+/// prefilter. `Engine` (Teddy-style multi-literal prefilter plus
+/// neighborhood verification) is reserved for an upcoming release;
+/// requesting it today yields [`crate::Error::BackendNotImplemented`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Backend {
   /// Per-pattern matching with the `regex` crate (RE2 semantics).
   ///
   /// Serves as the correctness fallback, differential-test oracle and
   /// performance baseline.
-  #[default]
   Stdlib,
-  /// Glushkov bit-parallel NFA with literal prefiltering (planned).
+  /// Glushkov bit-parallel NFA with literal prefiltering (default).
+  #[default]
   Mvs,
   /// Teddy-style multi-literal prefilter plus neighborhood verification
   /// (planned).
@@ -39,8 +41,7 @@ impl Backend {
 /// Options for [`Group::build`](crate::Group::build).
 ///
 /// All fields default to the Go upstream defaults: no flag overrides,
-/// existence reporting with precise offsets, `min_literal_len` of 2 and the
-/// stdlib backend (the only backend available in this release).
+/// precise offset reporting, `min_literal_len` of 2 and the mvs backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
   case_insensitive: bool,
