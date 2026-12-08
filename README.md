@@ -1,23 +1,8 @@
 <!-- Improved compatibility of back to top link: See: https://github.com/emo-rust/minirehs-rs/pull/73 -->
 <a name="readme-top"></a>
-<!--
-*** Thanks for checking out the minirehs-rs. If you have a suggestion
-*** that would make this better, please fork the repo and create a pull request
-*** or simply open an issue with the tag "enhancement".
-*** Don't forget to give the project a star!
-*** Thanks again! Now go create something AMAZING! :D
--->
-
-
 
 <!-- PROJECT SHIELDS -->
-<!--
-*** I'm using markdown "reference style" links for readability.
-*** Reference links are enclosed in brackets [ ] instead of parentheses ( ).
-*** See the bottom of this document for the declaration of the reference variables
-*** for contributors-url, forks-url, etc. This is an optional, concise syntax you may use.
-*** https://www.markdownguide.org/basic-syntax/#reference-style-links
--->
+
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
@@ -25,269 +10,167 @@
 [![MIT License][license-shield]][license-url]
 [![LinkedIn][linkedin-shield]][linkedin-url]
 
-
-
 <!-- PROJECT LOGO -->
 <br />
 <div align="center">
   <a href="https://github.com/emo-rust/minirehs-rs">
-    <img src="images/logo.png" alt="Logo" width="80" height="80">
+    <img src="images/logo.png" alt="Logo" width="80" height="80" />
   </a>
 
   <h3 align="center">minirehs-rs</h3>
 
   <p align="center">
-    A Rust rewrite of minirehs (mini Regex Hyperscan) — a multi-regex batch matching engine with a compile-then-scan model, rewritten in pure Rust.
+    A pure-Rust rewrite of minirehs (mini Regex Hyperscan) — a multi-regex batch matching engine with a compile-then-scan model.
     <br />
-    <a href="https://github.com/emo-rust/minirehs-rs"><strong>Explore the docs »</strong></a>
+    <a href="#roadmap"><strong>Explore the docs »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/emo-rust/minirehs-rs">View Demo</a>
-    ·
     <a href="https://github.com/emo-rust/minirehs-rs/issues">Report Bug</a>
     ·
     <a href="https://github.com/emo-rust/minirehs-rs/issues">Request Feature</a>
   </p>
 </div>
 
-
-
-<!-- TABLE OF CONTENTS -->
-<details>
-  <summary>Table of Contents</summary>
-  <ol>
-    <li>
-      <a href="#about-the-project">About The Project</a>
-      <ul>
-        <li><a href="#built-with">Built With</a></li>
-      </ul>
-    </li>
-    <li>
-      <a href="#getting-started">Getting Started</a>
-      <ul>
-        <li><a href="#prerequisites">Prerequisites</a></li>
-        <li><a href="#installation">Installation</a></li>
-      </ul>
-    </li>
-    <li><a href="#usage">Usage</a></li>
-    <li><a href="#roadmap">Roadmap</a></li>
-    <li><a href="#contributing">Contributing</a></li>
-    <li><a href="#license">License</a></li>
-    <li><a href="#contact">Contact</a></li>
-    <li><a href="#acknowledgments">Acknowledgments</a></li>
-  </ol>
-</details>
-
-
-
-<!-- ABOUT THE PROJECT -->
 ## About The Project
 
-minirehs-rs is a Rust rewrite of [minirehs](https://github.com/yaklang/minirehs) (mini Regex Hyperscan), a multi-regex batch matching engine. It follows the Hyperscan "compile then scan" model: hundreds of regular expressions are compiled once into an immutable database, then input is scanned in a single pass with a literal prefilter that locates candidates before per-pattern verification — avoiding the O(patterns x bytes) cost of matching each regex over the full input.
+minirehs-rs rewrites [minirehs](https://github.com/yaklang/minirehs) (a Go + C99 SIMD multi-regex engine) in pure Rust,
+following the Hyperscan-style "compile then scan" model:
 
-Key features (target):
-* Unified compilation of a pattern set into an immutable `Database`
-* Literal prefilter (Aho-Corasick / Glushkov bit-parallel NFA) to cut verification work
-* Existence and exact-offset match semantics, backend tiers with differential testing
-* Compile-image marshal/load with a disk cache
-* Pure Rust implementation (the original's C99 SIMD kernels and cgo PCRE2 are re-implemented, not linked)
+- compile hundreds or thousands of regular expressions once into an immutable
+  group (a database);
+- scan one input once and report which patterns hit;
+- avoid the O(N_patterns x N_bytes) cost of matching every pattern over the
+  whole input.
 
-This repository is scaffolded from the `emo-crab/rust-template` and will be built out milestone by milestone; see the workspace issue KALI for scope and acceptance.
+The rewrite is a clean-room port: no cgo, no linked C libraries, no vendored
+C SIMD kernels. Matching semantics follow RE2 (leftmost, no backtracking).
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+### Backends
 
+| Backend  | Status    | Strategy                                                        |
+| -------- | --------- | --------------------------------------------------------------- |
+| `stdlib` | shipped   | per-pattern `regex` crate matching; correctness oracle and baseline |
+| `mvs`    | planned   | Glushkov bit-parallel NFA + literal prefilter (default upstream)  |
+| `engine` | planned   | Teddy-style multi-literal prefilter + neighborhood verification  |
 
+All backends must produce byte-identical hit sets for the same pattern set and
+input; the stdlib backend is the internal oracle in differential tests, and a
+Go-upstream differential baseline pins the expected outputs
+(`tests/gooracle.rs`).
 
-### Built With
-
-This template is configured for Rust projects and includes:
-
-* [![Rust][Rust-badge]][Rust-url]
-* [cargo-generate](https://github.com/cargo-generate/cargo-generate) - Template generation tool
-* [thiserror](https://github.com/dtolnay/thiserror) - Error handling
-* Rust 2024 edition
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- GETTING STARTED -->
-## Getting Started
-
-This template is designed to work with [cargo-generate](https://github.com/cargo-generate/cargo-generate), which allows you to quickly create a new Rust project from this template.
-
-### Prerequisites
-
-First, you need to install cargo-generate:
-
-```sh
-cargo install cargo-generate
-```
-
-### Installation
-
-To create a new project from this template, use the following command:
-
-```sh
-cargo generate --git https://github.com/emo-rust/minirehs-rs
-```
-
-You'll be prompted to provide:
-- **Project name**: The name of your new project
-- **GitHub username**: Your GitHub username or organization name
-- **Project description**: A brief description of your project
-
-Alternatively, you can clone this repository and use it as a starting point:
-
-```sh
-git clone https://github.com/emo-rust/minirehs-rs.git
-cd minirehs-rs
-# Make your changes
-```
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- USAGE EXAMPLES -->
 ## Usage
 
-After generating your project from this template, you can:
+```rust
+use minirehs::{Group, Options};
 
-1. Build your project:
-   ```sh
-   cargo build
-   ```
+// Compile once...
+let group = Group::build(
+  ["admin", "token=\\w+", "(?i)password"],
+  Options::new(),
+)?;
 
-2. Run tests:
-   ```sh
-   cargo test
-   ```
+// ...scan many inputs.
+let data = "user admin token=abc123 sees Password=xyz";
+assert!(group.match_any(data));          // existence, stops at first hit
+for m in group.find(data) {              // every hit with byte offsets
+  println!("{} at {:?}: {:?}", m.pattern_str(&group), m.from, m.value(data));
+}
+group.matched_indexes(data);             // deduplicated pattern indices
+group.matched_patterns(data);            // deduplicated pattern expressions
+group.count(data);                       // total hits
+group.scan(data, |m| { /* stream, return false to stop */ true });
 
-3. Run your project (if you add a binary):
-   ```sh
-   cargo run
-   ```
+// One-shot check without keeping a group.
+minirehs::match_any(["\\bfoo\\b", "bar"], "a foo b")?;
+```
 
-4. Format your code:
-   ```sh
-   cargo fmt
-   ```
+Options (builder style, all optional, Go-upstream defaults):
 
-5. Run linting:
-   ```sh
-   cargo clippy
-   ```
+- `case_insensitive(bool)` — equivalent to prefixing every pattern with `(?i)`
+- `dot_all(bool)` — `.` matches newlines, like `(?s)`
+- `multiline(bool)` — `^`/`$` match line boundaries, like `(?m)`
+- `existence_only(bool)` — report which patterns hit without offsets
+  (`from`/`to` are `None`; the Go upstream reports `From`/`To` as `-1`)
+- `with_min_literal_len(usize)` — prefilter literal-length threshold
+- `with_backend(Backend)` — select `stdlib` (today) or the planned
+  `mvs`/`engine` (currently an explicit error, never a silent fallback)
 
-This template includes optimized release profiles for smaller binary sizes and better performance. Check the `Cargo.toml` file for details.
+Hit offsets are byte offsets into the input, half-open `[from, to)`, exactly
+like the Go upstream.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+## Getting Started
 
+```sh
+cargo build --workspace
+cargo test --workspace      # unit + Go-upstream differential tests
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo run --example example
+```
 
+### Development layout
 
-<!-- ROADMAP -->
+```text
+src/                        public API: Group, Options, Match, errors
+crates/minirehs-stdlib/     stdlib backend (regex crate, per-pattern)
+tests/gooracle.rs           Go-upstream differential test (static expected data)
+tests/gooracle_data.rs      expected hit sets from the Go upstream stdlib backend
+```
+
+### Differential testing
+
+`tests/gooracle.rs` pins 12 rule sets (case folding, anchors, alternation,
+repetition, empty matches, unicode, existence semantics) against outputs
+produced by the Go upstream stdlib backend; regeneration of the expected data
+requires a Go toolchain and the upstream checkout and is not part of
+`cargo test`.
+
 ## Roadmap
 
-- [x] Add Changelog
-- [x] Add back to top links
-- [ ] Add Additional Templates w/ Examples
-- [ ] Add "components" document to easily copy & paste sections of the readme
-- [ ] Multi-language Support
-    - [ ] Chinese
-    - [ ] Spanish
+- [x] M1 — skeleton, core model, stdlib oracle backend, Go differential baseline
+- [ ] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets)
+- [ ] M3 — `engine` backend (Teddy-style prefilter, neighborhood verification, scalar Aho-Corasick fallback)
+- [ ] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
 
-See the [open issues](https://github.com/emo-rust/minirehs-rs/issues) for a full list of proposed features (and known issues).
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- CONTRIBUTING -->
 ## Contributing
 
-Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
-
-If you have a suggestion that would make this better, please fork the repo and create a pull request. You can also simply open an issue with the tag "enhancement".
-Don't forget to give the project a star! Thanks again!
+Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
 1. Fork the Project
 2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+3. Commit your Changes (`git commit -m 'feat: add AmazingFeature'`)
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- LICENSE -->
 ## License
 
 Distributed under the MIT License. See `LICENSE` for more information.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- CONTACT -->
 ## Contact
-
-Your Name - [@your_twitter](https://twitter.com/Kali_Team) - email@example.com
 
 Project Link: [https://github.com/emo-rust/minirehs-rs](https://github.com/emo-rust/minirehs-rs)
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- ACKNOWLEDGMENTS -->
 ## Acknowledgments
 
-Use this space to list resources you find helpful and would like to give credit to. I've included a few of my favorites to kick things off!
+- [minirehs](https://github.com/yaklang/minirehs) — the Go implementation whose
+  API semantics and compile-then-scan model this project targets
+- [Hyperscan](https://github.com/intel/hyperscan) — the compile-then-scan model
+- [regex](https://crates.io/crates/regex) — the RE2-compatible matching engine
 
-* [Choose an Open Source License](https://choosealicense.com)
-* [GitHub Emoji Cheat Sheet](https://www.webpagefx.com/tools/emoji-cheat-sheet)
-* [Malven's Flexbox Cheatsheet](https://flexbox.malven.co/)
-* [Malven's Grid Cheatsheet](https://grid.malven.co/)
-* [Img Shields](https://shields.io)
-* [GitHub Pages](https://pages.github.com)
-* [Font Awesome](https://fontawesome.com)
-* [React Icons](https://react-icons.github.io/react-icons/search)
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
+<p align="right">
+  <a href="#readme-top">Back to top</a>
+</p>
 
 <!-- MARKDOWN LINKS & IMAGES -->
-<!-- https://www.markdownguide.org/basic-syntax/#reference-style-links -->
-[contributors-shield]: https://img.shields.io/github/contributors/minirehs/minirehs-rs.svg?style=for-the-badge
+
+[contributors-shield]: https://img.shields.io/github/contributors/emo-rust/minirehs-rs.svg?style=for-the-badge
 [contributors-url]: https://github.com/emo-rust/minirehs-rs/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/minirehs/minirehs-rs.svg?style=for-the-badge
+[forks-shield]: https://img.shields.io/github/forks/emo-rust/minirehs-rs.svg?style=for-the-badge
 [forks-url]: https://github.com/emo-rust/minirehs-rs/network/members
-[stars-shield]: https://img.shields.io/github/stars/minirehs/minirehs-rs.svg?style=for-the-badge
+[stars-shield]: https://img.shields.io/github/stars/emo-rust/minirehs-rs.svg?style=for-the-badge
 [stars-url]: https://github.com/emo-rust/minirehs-rs/stargazers
-[issues-shield]: https://img.shields.io/github/issues/minirehs/minirehs-rs.svg?style=for-the-badge
+[issues-shield]: https://img.shields.io/github/issues/emo-rust/minirehs-rs.svg?style=for-the-badge
 [issues-url]: https://github.com/emo-rust/minirehs-rs/issues
-[license-shield]: https://img.shields.io/github/license/minirehs/minirehs-rs.svg?style=for-the-badge
-[license-url]: https://github.com/emo-rust/minirehs-rs/blob/master/LICENSE.txt
+[license-shield]: https://img.shields.io/github/license/emo-rust/minirehs-rs.svg?style=for-the-badge
+[license-url]: https://github.com/emo-rust/minirehs-rs/blob/main/LICENSE
 [linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-[linkedin-url]: https://linkedin.com/in/minirehs
-[product-screenshot]: images/screenshot.png
-[Rust-badge]: https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white
-[Rust-url]: https://www.rust-lang.org/
-[Next.js]: https://img.shields.io/badge/next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white
-[Next-url]: https://nextjs.org/
-[React.js]: https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
-[React-url]: https://reactjs.org/
-[Vue.js]: https://img.shields.io/badge/Vue.js-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D
-[Vue-url]: https://vuejs.org/
-[Angular.io]: https://img.shields.io/badge/Angular-DD0031?style=for-the-badge&logo=angular&logoColor=white
-[Angular-url]: https://angular.io/
-[Svelte.dev]: https://img.shields.io/badge/Svelte-4A4A55?style=for-the-badge&logo=svelte&logoColor=FF3E00
-[Svelte-url]: https://svelte.dev/
-[Laravel.com]: https://img.shields.io/badge/Laravel-FF2D20?style=for-the-badge&logo=laravel&logoColor=white
-[Laravel-url]: https://laravel.com
-[Bootstrap.com]: https://img.shields.io/badge/Bootstrap-563D7C?style=for-the-badge&logo=bootstrap&logoColor=white
-[Bootstrap-url]: https://getbootstrap.com
-[JQuery.com]: https://img.shields.io/badge/jQuery-0769AD?style=for-the-badge&logo=jquery&logoColor=white
-[JQuery-url]: https://jquery.com
+[linkedin-url]: https://www.linkedin.com/in/kali-team

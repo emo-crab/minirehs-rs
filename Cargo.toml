@@ -7,7 +7,7 @@ include = ["LICENSE", "Cargo.toml", "src/**/*.rs", "crates/**/*.rs", "examples/*
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace]
-members = []
+members = ["crates/minirehs-stdlib"]
 
 #https://github.com/johnthagen/min-sized-rust
 [profile.release]
@@ -30,5 +30,6 @@ opt-level = 3
 
 
 [dependencies]
+minirehs-stdlib = { path = "crates/minirehs-stdlib" }
 thiserror = "2"
 tracing = "0.1"

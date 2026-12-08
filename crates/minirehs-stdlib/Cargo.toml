@@ -1,0 +1,14 @@
+[package]
+name = "minirehs-stdlib"
+description = "stdlib backend of minirehs: per-pattern regex matching, correctness oracle and baseline."
+version = "0.1.0"
+authors = ["root@kali-team.cn"]
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "minirehs_stdlib"
+
+[dependencies]
+regex = "1.13"
+thiserror = "2"

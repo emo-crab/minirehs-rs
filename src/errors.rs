@@ -1,11 +1,32 @@
 use thiserror::Error;
 
-#[allow(dead_code)]
-pub type Result<T> = ::std::result::Result<T, Error>;
+use minirehs_stdlib::StdlibError;
 
-#[allow(dead_code)]
+/// The error type of the minirehs public API.
 #[derive(Debug, Error)]
 pub enum Error {
-  #[error("some error: '{0}'")]
-  SomeError(String),
+  /// No pattern was supplied to the group.
+  #[error("empty pattern list")]
+  EmptyPatterns,
+
+  /// A pattern expression is empty.
+  #[error("pattern {index}: empty expression")]
+  EmptyExpression {
+    /// Zero-based index of the failing pattern.
+    index: usize,
+  },
+
+  /// A pattern expression could not be compiled by the selected backend.
+  #[error(transparent)]
+  Backend(#[from] StdlibError),
+
+  /// The requested backend has not been implemented yet.
+  #[error("backend '{backend}' is not available in this release")]
+  BackendNotImplemented {
+    /// The requested backend name.
+    backend: String,
+  },
 }
+
+/// Convenience result type alias for the public API.
+pub type Result<T> = std::result::Result<T, Error>;
