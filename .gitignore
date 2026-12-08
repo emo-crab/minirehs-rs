@@ -12,6 +12,5 @@ Cargo.lock
 .idea/
 
 # Multica runtime artifacts (in_place 工作区自动生成，勿提交)
-.mmultica/
-.mmultica/
+.multica/
 AGENTS.md
