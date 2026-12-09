@@ -6,6 +6,29 @@
 
 ### Added
 
+- M5: README rewrite (template-free) and the per-pattern regex baseline
+  benchmark
+  - README rewritten from the M1-M4 deliverables: intro, backends table,
+    quick start, `.rehs` image / disk cache / CLI usage, performance (real
+    data from the benchmarks, reproducible), semantics (RE2, existence-only
+    sentinels, pinned Go-vs-Rust unicode-class divergence), and engineering
+    layout / differential testing / quality red lines. All cargo-generate
+    template residue removed.
+  - `benches/per_pattern_baseline.rs`: the "per-pattern regex" naive path
+    (every rule precompiled once with `regex::Regex`, not timed for
+    compilation, then one pass over the rules per scan with no
+    prefiltering — primary `is_match` existence measure, secondary `find`
+    exact-hit measure) vs the mvs / engine / stdlib batch paths, over the
+    committed 83-rule M4 WAF set and a 339-rule synthetic WAF set, on
+    ~359KB and ~1.03MB payloads. Headline (`--profile test`, 2026-12-09):
+    mvs existence 1.96x (83 rules) / 4.18x (339 rules) over the baseline;
+    the stdlib group path tracks the raw baseline (~1.0x); the precise-
+    offset paths stay at or below the baseline (shared-matcher cost floor).
+    Full tables, the scale curve and the boundary note (vs per-pattern
+    `regex`, not vs the Go upstream) are in `RUNTIME_PERFORMANCE.md`.
+  - `tests/baseline_diff.rs`: the baseline's hit sets (per-rule spans,
+    existence set, total count) must equal the stdlib backend's byte-for-
+    byte over the 83-rule set.
 - M4: compile-image persistence and the CLI toolchain
   - `.rehs` image format (`src/image`, documented in `IMAGE_FORMAT.md`): a
     versioned, CRC-checked, deflate-compressed (pure-Rust flate2 miniz backend)

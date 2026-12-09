@@ -1,142 +1,99 @@
-<!-- Improved compatibility of back to top link: See: https://github.com/emo-rust/minirehs-rs/pull/73 -->
-<a name="readme-top"></a>
+# minirehs-rs
 
-<!-- PROJECT SHIELDS -->
+minirehs-rs 是 [minirehs](https://github.com/yaklang/minirehs)（Go + C99 SIMD
+多正则批量匹配引擎）的纯 Rust 重写，实现 Hyperscan 风格 "统一编译, 一次扫描"
+（compile then scan）模型：
 
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
-[![LinkedIn][linkedin-shield]][linkedin-url]
+- 几百上千条正则统一编译一次，得到不可变的 group（一个数据库）；
+- 一条输入只扫描一次，报告哪些 pattern 命中（命中集合与逐条匹配逐字节一致）；
+- 命中定位靠预过滤：有必需字面量的规则只在字面量出现的位置验证，避免
+  O(N_patterns x N_bytes) 的逐条全量匹配开销。
 
-<!-- PROJECT LOGO -->
-<br />
-<div align="center">
-  <a href="https://github.com/emo-rust/minirehs-rs">
-    <img src="images/logo.png" alt="Logo" width="80" height="80" />
-  </a>
+无 cgo、不链接 C 库、不引入外部 SIMD 内核，纯 Rust 实现（`regex` crate
+负责最终命中判定，RE2 语义）。
 
-  <h3 align="center">minirehs-rs</h3>
+## 后端
 
-  <p align="center">
-    A pure-Rust rewrite of minirehs (mini Regex Hyperscan) — a multi-regex batch matching engine with a compile-then-scan model.
-    <br />
-    <a href="#roadmap"><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href="https://github.com/emo-rust/minirehs-rs/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/emo-rust/minirehs-rs/issues">Request Feature</a>
-  </p>
-</div>
+| 后端 | 默认 | 镜像 | 策略 |
+|---|---|---|---|
+| `mvs` | 是 | 支持 | Glushkov 位并行 NFA + Aho-Corasick 字面量预过滤；存在性走纯位运算快路径 |
+| `engine` | 否 | 支持 | Teddy 风格位并行多字面量预过滤 + 邻域窗口验证（标量 Aho-Corasick 兜底） |
+| `stdlib` | 否 | 不支持 | 逐条 `regex` 全量扫描；差分测试 oracle 与逐条基线 |
 
-## About The Project
+三后端共享同一条 `regex` 命中上报路径，任意规则集/任意输入下命中集合逐字节
+一致（`tests/mvs_diff.rs`、`tests/engine_diff.rs` 差分保证）。
+`Options::with_backend(Backend::Mvs | Engine | Stdlib)` 选择，默认 `mvs`。
 
-minirehs-rs rewrites [minirehs](https://github.com/yaklang/minirehs) (a Go + C99 SIMD multi-regex engine) in pure Rust,
-following the Hyperscan-style "compile then scan" model:
-
-- compile hundreds or thousands of regular expressions once into an immutable
-  group (a database);
-- scan one input once and report which patterns hit;
-- avoid the O(N_patterns x N_bytes) cost of matching every pattern over the
-  whole input.
-
-The rewrite is a clean-room port: no cgo, no linked C libraries, no vendored
-C SIMD kernels. Matching semantics follow RE2 (leftmost, no backtracking).
-
-### Backends
-
-| Backend  | Status    | `.rehs` image | Strategy                                                        |
-| -------- | --------- | ------------- | --------------------------------------------------------------- |
-| `mvs`    | shipped   | yes           | Glushkov bit-parallel NFA + Aho-Corasick literal prefilter (default) |
-| `engine` | shipped   | yes           | Teddy-style bit-parallel multi-literal prefilter + neighborhood-window verification (+ scalar Aho-Corasick reference path) |
-| `stdlib` | shipped   | no            | per-pattern `regex` crate matching; correctness oracle and baseline |
-
-All backends must produce byte-identical hit sets for the same pattern set and
-input; the stdlib backend is the internal oracle in differential tests, and a
-Go-upstream differential baseline pins the expected outputs
-(`tests/gooracle.rs`).
-
-## Usage
+## 快速开始
 
 ```rust
 use minirehs::{Group, Options};
 
-// Compile once...
+// 编译一次……
 let group = Group::build(
   ["admin", "token=\\w+", "(?i)password"],
   Options::new(),
 )?;
 
-// ...scan many inputs.
+// ……反复扫描。
 let data = "user admin token=abc123 sees Password=xyz";
-assert!(group.match_any(data));          // existence, stops at first hit
-for m in group.find(data) {              // every hit with byte offsets
+group.match_any(data);        // 存在性判断，首个命中即停
+for m in group.find(data) {   // 全部命中，带字节偏移 [from, to)
   println!("{} at {:?}: {:?}", m.pattern_str(&group), m.from, m.value(data));
 }
-group.matched_indexes(data);             // deduplicated pattern indices
-group.matched_patterns(data);            // deduplicated pattern expressions
-group.count(data);                       // total hits
-group.scan(data, |m| { /* stream, return false to stop */ true });
+group.matched_indexes(data);  // 去重后的命中 pattern 下标
+group.matched_patterns(data); // 去重后的命中 pattern 表达式
+group.count(data);            // 命中总数（每条 pattern 的每次命中都计）
+group.scan(data, |m| true);   // 流式命中，handler 返回 false 即停
 
-// One-shot check without keeping a group.
+// 一次性检查（临时编译 + 扫描 + 丢弃）。
 minirehs::match_any(["\\bfoo\\b", "bar"], "a foo b")?;
 ```
 
-Options (builder style, all optional, Go-upstream defaults):
+`Options` 为 builder 风格，全部可选，默认与 Go 上游一致：
 
-- `case_insensitive(bool)` — equivalent to prefixing every pattern with `(?i)`
-- `dot_all(bool)` — `.` matches newlines, like `(?s)`
-- `multiline(bool)` — `^`/`$` match line boundaries, like `(?m)`
-- `existence_only(bool)` — report which patterns hit without offsets
-  (`from`/`to` are `None`; the Go upstream reports `From`/`To` as `-1`)
-- `with_min_literal_len(usize)` — prefilter literal-length threshold
-- `with_backend(Backend)` — select a backend. `mvs` is the default
-  (Glushkov bit-parallel NFA + literal prefilter); `engine` is the Teddy-style
-  bit-parallel multi-literal prefilter with neighborhood-window verification;
-  `stdlib` is the per-pattern oracle/baseline
+- `case_insensitive(bool)` — 等价于给每条 pattern 加 `(?i)` 前缀
+- `dot_all(bool)` — `.` 匹配换行，等价 `(?s)`
+- `multiline(bool)` — `^`/`$` 匹配行边界，等价 `(?m)`
+- `existence_only(bool)` — 只报命中不报偏移（`from`/`to` 为 `None`，
+  对应 Go 上游的 `From`/`To == -1` 哨兵；存在性模式下 mvs 走 NFA 快路径）
+- `with_min_literal_len(usize)` — 预过滤字面量最小长度（只影响预过滤精度，
+  stdlib 忽略）
+- `with_backend(Backend)` — 选择后端，默认 `mvs`
 
-Hit offsets are byte offsets into the input, half-open `[from, to)`, exactly
-like the Go upstream.
+可运行示例（`cargo run --example <name>`）：
 
-`Group::patterns_info()` / `Group::pattern_info(i)` expose per-pattern
-compile-time metadata (`PatternInfo`): the expression, the effective flag
-attributes, and a top-level anchoring classification (`Anchor`) — derived from
-the parsed HIR by the mvs backend, approximated from the expression by the
-stdlib backend.
+- `examples/example.rs` — 上面的 build/find 用法；
+- `examples/embedded.rs` — `include_bytes!` 嵌入 `.rehs` 镜像启动即扫；
+- `examples/rehs-image/` — 镜像 CLI（argh），用法：
 
-### Semantic note (unicode classes)
+```sh
+# 由 JSON 规则数组生成镜像；--check 校验已提交镜像与当前编译器一致
+cargo run --example rehs-image -- build \
+  --patterns rules.json --out rules.rehs \
+  [--backend mvs|engine] [--case-insensitive] [--dot-all] [--multiline] \
+  [--existence-only] [--min-literal-len N] [--check]
 
-The Go upstream stdlib backend verifies with `regexp.FindAllIndex([]byte)`,
-whose `\w`/`\d`/`\s`/`\b` are **ASCII** classes while `.` and negated classes
-are **rune-aware** (byte offsets). The Rust `regex` string engine matches the
-Go oracle byte-for-byte on pure-ASCII input and for `.`/ranges/literals/
-case-folding; it diverges from Go **only** in the *Unicode vs ASCII
-membership* of `\w`/`\d`/`\s`/`\b` on non-ASCII text (e.g. `\w+` over
-`"café"` yields `café` here but `caf` in Go). No single Rust engine mode
-reproduces Go's exact hybrid; this is a known, pinned divergence
-(`tests/tests.rs::document_unicode_class_divergence`) and does not affect the
-M1 differential corpus (ASCII). Byte-level backends (M2/M3) must decide their
-class semantics before byte-exact unicode parity.
+# 用镜像扫描输入（缺省读 stdin）；--matched 只打下标，--any 只判存在
+cargo run --example rehs-image -- scan --image rules.rehs [--input file] [--matched | --any]
+```
 
-## Compile images, disk cache and CLI toolchain (M4)
+### `.rehs` 镜像与磁盘缓存
 
-A compiled group can be exported to a portable `.rehs` image and re-loaded
-without re-running the pure-Rust compile analysis (Glushkov NFA, literal and
-window extraction). The image is a versioned, CRC-checked, deflate-compressed
-container (`flate2` pure-Rust miniz backend + `crc32fast`); the byte layout is
-documented in [`IMAGE_FORMAT.md`](IMAGE_FORMAT.md).
+镜像是版本化、CRC 校验、deflate 压缩（纯 Rust flate2 miniz 后端 +
+crc32fast）的编译产物容器，保存后端机器态 + 规则原文；字节布局见
+[IMAGE_FORMAT.md](IMAGE_FORMAT.md)：
 
 ```rust
-// Export the compiled machine state (mvs / engine; stdlib has no image).
+// 导出（mvs / engine；stdlib 无机器态，报 Error::ImageUnsupported）。
 let image: Vec<u8> = group.marshal_image()?;
 
-// Re-load it later — the hit set is identical to a fresh build.
+// 从内存镜像加载，跳过纯 Rust 分析（NFA 构建、字面量/窗口提取），
+// 命中集合与全新 build 相同。
 let group = Group::load_image(&image)?;
 
-// Disk cache: keyed by a compile-identity hash; a miss compiles and writes
-// atomically, a corrupt entry falls back to recompiling and is replaced.
+// 磁盘缓存：按编译身份哈希键控；未命中则编译并原子写入，
+// 损坏条目自动回退重编译并替换。
 let group = Group::load_or_compile(
   std::path::Path::new(".cache"),
   ["admin", "token=\\w+"],
@@ -144,128 +101,126 @@ let group = Group::load_or_compile(
 )?;
 ```
 
-Validation is explicit, never a panic: bad magic / unknown backend tag /
-unsupported version → `Error::ImageIncompatible`; bad CRC / lengths /
-machine blob → `Error::ImageCorrupt`; cache I/O → `Error::ImageIo`. Images
-of a different backend or version are refused, so a format change is always
-an explicit rejection of the old image.
+校验全部显式报 `Error`、不 panic：magic/版本/backend 不符 →
+`ImageIncompatible`；CRC/长度/机器块损坏 → `ImageCorrupt`；缓存 I/O 错误 →
+`ImageIo`。换过格式或后端/版本的旧镜像一律明确拒绝。镜像**不**序列化共享
+`regex` 匹配器（该 crate 无稳定的自动机序列化 API），加载时按规则原文重建；
+由此决定的编译/加载耗时与成本地板分析见
+[RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md)。
 
-The CLI toolchain (`examples/rehs-image`, argh-based) builds images from a
-JSON rules file and verifies them against the current compiler:
+## 性能
+
+数据均为 `--profile test`（opt-level 3 / lto thin，criterion 100 采样，单机）
+实采，复现命令见各文档节末；release 档（opt-level=z / lto）数据另行采集。
+
+扫描吞吐（M1 规则集 25 条，~358KB 负载，`benches/throughput.rs`）：
+
+| 操作 | mvs（默认） | stdlib（oracle） | engine |
+|---|---|---|---|
+| `match_any`（存在性） | 1.15 ms | 0.76 ms | 1.77 ms |
+| `find`（精确偏移） | 102.9 ms | 87.5 ms | 102.3 ms |
+
+engine 的相对加速在多字面量 + 有界宽度负载（预过滤定位候选、邻域窗口把验证
+收窄到命中点附近），如 WAF 字面量密集负载（300 条字面量规则，~312KB）：
+engine `find` 2.6 ms / `match_any` 2.4 ms，低于 stdlib 的 4.8 ms / 3.8 ms。
+M1 负载含大量 always-on 规则（`\w+`、`a+` 等无必需字面量），三后端对它们都
+走共享匹配器，故不是 engine 的甜点——详见 [RUNTIME.md](RUNTIME.md)。
+
+编译镜像 / 磁盘缓存（83 条 WAF 规则集，`benches/compile_store.rs`）：
+`compile` 5.22 ms、`load_image` 4.62 ms、`cache_hit` 4.80 ms（mvs），
+`load_image` 相对 `compile` 约降 12%；下降幅度受共享 `regex` 匹配器重建的
+成本地板限制，分析见
+[RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md)。
+
+逐条正则基线对比（`benches/per_pattern_baseline.rs`）：同一规则集同一输入，
+`regex::Regex` 逐条预编译（编译不计入扫描计时）后逐条扫描，无预过滤，纯
+O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`（精确
+偏移），对比 mvs / engine / stdlib 批量路径。83 条 WAF 规则集（与 M4 同
+源）与 339 条合成 WAF 规则集两档规模、~359KB 与 ~1.03MB 两档负载，
+`--profile test` 实采（2026-12-09）：
+
+- 存在性（主口径）：mvs 1.96x / 1.90x（83 条）、**4.18x / 4.17x**
+  （339 条，规则越多跳过越多、加速比越高）；engine 该负载收益弱
+  （1.08-0.22x，非其设计甜点）；stdlib 后端与裸基线同档（~0.97-0.99x），
+  确认 group 框架无额外扫描开销；
+- 精确偏移（次口径）：三后端与基线同档或更慢（0.44-0.81x）——精确命中
+  经共享 `regex` 匹配器整段上报，预过滤不改变验证范围（成本地板，同 M4
+  分析）。
+
+完整数据表、规模曲线与解读见
+[RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"逐条正则基线对比"节；
+基线与 stdlib 的命中集合差分测试见 `tests/baseline_diff.rs`。边界：对比
+对象是"逐条 regex 扫描"，不是 Go 上游（上游含 C99 SIMD 内核，不在本机
+对比范围）。
+
+复现：
 
 ```sh
-cargo run --example rehs-image -- build \
-  --patterns rules.json --out rules.rehs [--backend mvs|engine] \
-  [--case-insensitive] [--dot-all] [--multiline] [--existence-only] [--min-literal-len N]
-cargo run --example rehs-image -- build --patterns rules.json --out rules.rehs --check
-cargo run --example rehs-image -- scan --image rules.rehs [--input file | stdin] [--matched | --any]
+cargo bench --bench throughput --profile test          # 三后端扫描吞吐
+cargo bench --bench compile_store --profile test       # 镜像编译/加载/缓存
+cargo bench --bench per_pattern_baseline --profile test # 逐条正则基线对比
 ```
 
-`examples/embedded` shows compile-time embedding: a generated
-`examples/rules.rehs` (from `examples/embedded-patterns.json`) is pulled in
-with `include_bytes!` and scanned via `Group::load_image` at startup.
-Regenerate the image after changing the patterns (`--check` catches a stale
-one).
+## 语义
 
-The shared `regex` matcher is **not** serialized in the image (the pure-Rust
-crate exposes no stable search-automaton serialization); it is rebuilt on
-load from the stored expressions. Compile/load numbers and why the speedup
-is bounded by that cost floor are in [`RUNTIME_PERFORMANCE.md`](RUNTIME_PERFORMANCE.md).
+- 匹配语义跟 RE2：leftmost、无回溯；命中偏移为输入字节偏移，半开
+  `[from, to)`，与 Go 上游一致。
+- 存在性模式（`existence_only`）哨兵语义：命中只报 pattern，`from`/`to`
+  为 `None`，`Match::value()` 返回空串；与 Go 上游 `From`/`To == -1`、
+  `Value: ""` 对应。
+- unicode 类差异：Go 上游用 `regexp.FindAllIndex([]byte)` 校验，其
+  `\w`/`\d`/`\s`/`\b` 是 ASCII 类、`.` 与否定类是 rune 感知（字节偏移）。
+  Rust `regex` 字符串引擎在纯 ASCII 输入以及 `.`/区间/字面量/大小写折叠上
+  与 Go oracle 逐字节一致，**仅**在非 ASCII 文本上 `\w`/`\d`/`\s`/`\b` 的
+  Unicode 与 ASCII 成员资格有差异（如 `\w+` 扫 `"café"`：这里得 `café`，
+  Go 得 `caf`）。单一 Rust 引擎模式无法复现 Go 的混合行为，该差异为已知
+  并固定（`tests/tests.rs::document_unicode_class_divergence`）；M1 差分
+  语料为 ASCII，不受影响。
 
-## Performance
+## 工程
 
-- Scan throughput (M1 rule set, ~358 KB, all three backends) and the
-  engine backend's relative speedup on multi-literal / wide-bounded-context
-  payloads: `RUNTIME.md`, reproducible via
-  `cargo bench --bench throughput --profile test`.
-- Image compile/load/cache timing and image sizes: `RUNTIME_PERFORMANCE.md`,
-  reproducible via `cargo bench --bench compile_store --profile test`.
+布局（workspace）：
 
-## Getting Started
+```text
+src/                        公共 API：Group、Options、Match、错误
+src/image/                  .rehs 镜像：format（头/压缩/CRC）+ 磁盘缓存
+crates/minirehs-stdlib/     stdlib 后端（regex crate，逐条）
+crates/minirehs-mvs/        mvs 后端（Glushkov 位并行 NFA + 字面量预过滤）
+crates/minirehs-engine/     engine 后端（Teddy 预过滤 + 邻域窗口）
+tests/                      集成测试与差分基线
+benches/                    criterion 基准
+examples/                   可运行示例（example / embedded / rehs-image CLI）
+```
+
+差分测试（双 oracle）：
+
+- 内部：stdlib 后端（逐条 `regex`）作 oracle，`tests/mvs_diff.rs`、
+  `tests/engine_diff.rs` 断言三后端逐字段一致（命中集合、去重顺序、计数、
+  `match_any`、流式 `scan`），`existence_only` 与精确偏移两种模式都覆盖；
+- 外部：Go 上游（yaklang/minirehs，stdlib 后端）同输入期望输出，
+  `tests/gooracle.rs` + `tests/gooracle_data.rs` 固定 12 组期望命中集合
+  （大小写折叠、锚定、交替、重复、空匹配、unicode、存在性语义）；期望数据
+  由本地 Go 工具链 + 上游 checkout 生成，不属于 `cargo test`。
+
+质量红线：单 `.rs` 文件（src/crates 内）≤300 行，按域职责拆分；
+lib.rs/mod.rs 只做模块装配；公共 trait 带 rustdoc；生产代码禁用
+`expect()`/`unwrap()`/`panic!`（Result/Option 显式处理）；禁用显式
+`drop()`（资源靠作用域释放）；禁止 FFI（不新增 `extern "C"`、不链接 C 库）；
+PCRE 兼容能力如需要走 fancy-regex（feature gate 兜底）。本地检查：
 
 ```sh
 cargo build --workspace
-cargo test --workspace      # unit + differential + image round-trip/cache tests
+cargo test --workspace      # 单测 + 差分 + 镜像往返/缓存
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
-cargo run --example example
-cargo bench --bench throughput --profile test       # scan throughput
-cargo bench --bench compile_store --profile test    # image compile/load/cache
 ```
-
-### Development layout
-
-```text
-src/                        public API: Group, Options, Match, errors, image
-src/image/                  .rehs image: format (header/compress/crc) + disk cache
-crates/minirehs-stdlib/     stdlib backend (regex crate, per-pattern)
-crates/minirehs-mvs/        mvs backend (Glushkov bit-parallel NFA + literal prefilter)
-crates/minirehs-engine/     engine backend (Teddy prefilter + neighborhood windows)
-tests/image_roundtrip.rs    MarshalImage→LoadImage byte-identical round-trips
-tests/image_cache.rs        disk cache: hit / corrupt fallback / identity miss
-tests/image_errors.rs       corrupt & incompatible image rejection
-examples/rehs-image/        argh CLI: build/check/scan .rehs images
-examples/embedded.rs        compile-time-embedded image (include_bytes!)
-benches/compile_store.rs    image compile/load/cache timing + sizes
-tests/gooracle.rs           Go-upstream differential test (static expected data)
-tests/gooracle_data.rs      expected hit sets from the Go upstream stdlib backend
-```
-
-### Differential testing
-
-`tests/gooracle.rs` pins 12 rule sets (case folding, anchors, alternation,
-repetition, empty matches, unicode, existence semantics) against outputs
-produced by the Go upstream stdlib backend; regeneration of the expected data
-requires a Go toolchain and the upstream checkout and is not part of
-`cargo test`.
-
-## Roadmap
-
-- [x] M1 — skeleton, core model, stdlib oracle backend, Go differential baseline
-- [x] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets, default)
-- [x] M3 — `engine` backend (Teddy-style bit-parallel prefilter, neighborhood-window verification, scalar Aho-Corasick reference path)
-- [x] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
-
-## Contributing
-
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'feat: add AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
 
 ## License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+MIT，见 `LICENSE`。
 
-## Contact
+## 致谢
 
-Project Link: [https://github.com/emo-rust/minirehs-rs](https://github.com/emo-rust/minirehs-rs)
-
-## Acknowledgments
-
-- [minirehs](https://github.com/yaklang/minirehs) — the Go implementation whose
-  API semantics and compile-then-scan model this project targets
-- [Hyperscan](https://github.com/intel/hyperscan) — the compile-then-scan model
-- [regex](https://crates.io/crates/regex) — the RE2-compatible matching engine
-
-<p align="right">
-  <a href="#readme-top">Back to top</a>
-</p>
-
-<!-- MARKDOWN LINKS & IMAGES -->
-
-[contributors-shield]: https://img.shields.io/github/contributors/emo-rust/minirehs-rs.svg?style=for-the-badge
-[contributors-url]: https://github.com/emo-rust/minirehs-rs/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/emo-rust/minirehs-rs.svg?style=for-the-badge
-[forks-url]: https://github.com/emo-rust/minirehs-rs/network/members
-[stars-shield]: https://img.shields.io/github/stars/emo-rust/minirehs-rs.svg?style=for-the-badge
-[stars-url]: https://github.com/emo-rust/minirehs-rs/stargazers
-[issues-shield]: https://img.shields.io/github/issues/emo-rust/minirehs-rs.svg?style=for-the-badge
-[issues-url]: https://github.com/emo-rust/minirehs-rs/issues
-[license-shield]: https://img.shields.io/github/license/emo-rust/minirehs-rs.svg?style=for-the-badge
-[license-url]: https://github.com/emo-rust/minirehs-rs/blob/main/LICENSE
-[linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-[linkedin-url]: https://www.linkedin.com/in/kali-team
+- [minirehs](https://github.com/yaklang/minirehs) — Go 实现，本项目的 API 语义与 compile-then-scan 模型对标对象；
+- [Hyperscan](https://github.com/intel/hyperscan) — compile-then-scan 模型；
+- [regex](https://crates.io/crates/regex) — RE2 兼容匹配引擎。

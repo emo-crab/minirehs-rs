@@ -41,6 +41,7 @@ tracing = "0.1"
 [dev-dependencies]
 argh = "0.1.19"
 criterion = "0.8"
+regex = "1.13"
 serde_json = "1"
 
 [[bench]]
@@ -49,6 +50,10 @@ harness = false
 
 [[bench]]
 name = "compile_store"
+harness = false
+
+[[bench]]
+name = "per_pattern_baseline"
 harness = false
 
 [[example]]
