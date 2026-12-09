@@ -1,15 +1,14 @@
 use crate::options::Backend;
 
-/// Compile-time metadata of a group.
+/// group 的编译期元数据。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupInfo {
-  /// The backend the group was compiled with.
+  /// group 编译所用的后端。
   pub backend: Backend,
-  /// Number of patterns in the group.
+  /// group 中的模式数量。
   pub num_patterns: usize,
-  /// Patterns that run on every scan without prefiltering.
+  /// 每次扫描都要运行、不经预过滤的模式数。
   ///
-  /// The per_pattern backend pre-filters nothing, so every pattern counts as
-  /// always-on.
+  /// per_pattern 后端不做任何预过滤，所有模式都计入常驻。
   pub num_always_on: usize,
 }

@@ -7,34 +7,33 @@ use crate::errors::MvsError;
 use crate::exists::exists;
 use crate::pattern::Pattern;
 
-/// The compiled plan of the mvs backend: per-pattern Glushkov NFAs plus a
-/// group-wide Aho-Corasick prefilter over the patterns' required literals.
+/// mvs 后端的编译计划：逐模式 Glushkov NFA，外加覆盖各模式必需字面量
+/// 的 group 级 Aho-Corasick 预过滤。
 ///
-/// The plan is immutable after build and safe to share across threads.
+/// 计划构建后不可变，可安全跨线程共享。
 pub struct MvsPlan {
-  /// The shared per-pattern matcher (the per_pattern oracle), used for precise
-  /// offset reporting and for the always-on/degraded patterns.
+  /// 共享逐条匹配器（per_pattern oracle），用于精确偏移上报与常驻/降级
+  /// 模式。
   pub(crate) per_pattern: PerPatternPlan,
-  /// The compiled state of every pattern, in compile order.
+  /// 每条模式的编译状态，按编译顺序。
   pub(crate) patterns: Vec<Pattern>,
-  /// The prefilter over every prefilterable literal; `None` when no pattern
-  /// has a usable literal (nothing to prefilter).
+  /// 覆盖所有可预过滤字面量的预过滤；没有任何模式有可用字面量时为
+  /// `None`（无可预过滤者）。
   pub(crate) ac: Option<AhoCorasick>,
-  /// Patterns that run on every scan (no usable literal, or degraded).
+  /// 每次扫描都运行的模式（无可用字面量，或已降级）。
   pub(crate) always_on: Vec<usize>,
-  /// For each prefilter literal, the patterns it belongs to.
+  /// 每个预过滤字面量所属的模式。
   pub(crate) lit_to_patterns: Vec<Vec<usize>>,
-  /// Text-anchor flags `(start, end)` of every pattern, in compile order.
+  /// 每条模式的文本锚点标志 `(start, end)`，按编译顺序。
   pub(crate) anchors: Vec<(bool, bool)>,
-  /// Whether the group is case-insensitive (the prefilter then ASCII
-  /// lower-cases the data).
+  /// group 是否大小写不敏感（是则预过滤对数据做 ASCII 小写化）。
   pub(crate) case_insensitive: bool,
-  /// Whether hits report precise offsets (`false` means existence only).
+  /// 命中是否上报精确偏移（`false` 表示仅存在性）。
   pub(crate) report_location: bool,
 }
 
 impl MvsPlan {
-  /// Compiles `patterns` into an mvs plan.
+  /// 把 `patterns` 编译为 mvs 计划。
   pub fn compile(
     patterns: &[String],
     case_insensitive: bool,
@@ -78,9 +77,9 @@ impl MvsPlan {
     }))
   }
 
-  /// Scans `data`, forwarding every hit to `handler`.
+  /// 扫描 `data`，把每条命中转发给 `handler`。
   ///
-  /// Returns `false` when `handler` requested early termination.
+  /// `handler` 请求提前终止时返回 `false`。
   pub fn scan(&self, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
     let ascii_lower = if self.case_insensitive {
       Some(ascii_lower_of(data))
@@ -93,11 +92,10 @@ impl MvsPlan {
     };
     let mut candidates: Vec<bool> = vec![false; self.patterns.len()];
     if let Some(ac) = &self.ac {
-      // A pattern is a candidate when any of its required literals occurs
-      // anywhere. `find_overlapping_iter` reports every occurrence (overlapping
-      // allowed), so a literal that shares a start position with a longer
-      // match is still seen; the non-overlapping `find_iter` would drop it and
-      // wrongly prune the pattern.
+      // 某模式有任一必需字面量在任意位置出现即为候选。
+      // `find_overlapping_iter` 报告每一次出现（允许重叠），因此与更长
+      // 匹配共享起点的字面量也能被看到；非重叠的 `find_iter` 会丢掉它，
+      // 错误地剪掉该模式。
       for mat in ac.find_overlapping_iter(prefilter_data) {
         let lit_id = mat.pattern().as_usize();
         if lit_id < self.lit_to_patterns.len() {
@@ -119,9 +117,9 @@ impl MvsPlan {
     true
   }
 
-  /// Verifies one pattern and forwards its hits to `handler`.
+  /// 验证一条模式并把其命中转发给 `handler`。
   ///
-  /// Returns `Err(())` when `handler` requested early termination.
+  /// `handler` 请求提前终止时返回 `Err(())`。
   fn verify(
     &self,
     index: usize,
@@ -130,9 +128,8 @@ impl MvsPlan {
     handler: &mut dyn FnMut(Hit) -> bool,
   ) -> Result<(), ()> {
     if self.report_location {
-      // Precise offsets come from the shared per-pattern matcher (the same
-      // engine the per_pattern oracle uses), so the hit set is byte-for-byte
-      // identical to the oracle by construction.
+      // 精确偏移来自共享逐条匹配器（与 per_pattern oracle 同一引擎），
+      // 因此命中集合构造上与 oracle 逐字节一致。
       for hit in minirehs_per_pattern::find_hits(&self.per_pattern, index, data) {
         if !handler(hit) {
           return Err(());
@@ -140,9 +137,8 @@ impl MvsPlan {
       }
       return Ok(());
     }
-    // Existence fast-path: the Glushkov NFA decides existence with pure
-    // bit-parallel arithmetic; only patterns it cannot express are checked
-    // through the shared matcher.
+    // 存在性快路径：Glushkov NFA 以纯位并行运算判定存在性；只有它无法
+    // 表达的模式才走共享匹配器。
     let hit = match &pattern.nfa {
       Some(nfa) => exists(nfa, data),
       None => minirehs_per_pattern::is_match(&self.per_pattern, index, data),
@@ -159,32 +155,29 @@ impl MvsPlan {
     Ok(())
   }
 
-  /// The compiled machine state in the image machine-blob form (each
-  /// pattern's optional NFA, its normalized literals and its anchors).
+  /// 镜像机器 blob 形式的编译机器态（每条模式可选的 NFA、其归一化
+  /// 字面量与锚点）。
   ///
-  /// This is the opaque per-backend payload the `.rehs` image carries: it
-  /// holds no regex-matcher or prefilter state, both of which are rebuilt at
-  /// load.
+  /// 这就是 `.rehs` 镜像携带的、每个后端不透明的 payload：不含 regex
+  /// 匹配器或预过滤状态，两者都在加载时重建。
   pub fn machines(&self) -> Vec<u8> {
     crate::machine::encode(&self.patterns)
   }
 
-  /// The number of patterns verified on every scan (no usable literal or
-  /// degraded), for group metadata.
+  /// 每次扫描都验证的模式数（无可用字面量或已降级），供 group 元数据。
   pub fn num_always_on(&self) -> usize {
     self.always_on.len()
   }
 
-  /// The text-anchor flags `(start, end)` of every pattern, in compile order.
+  /// 每条模式的文本锚点标志 `(start, end)`，按编译顺序。
   pub fn pattern_anchors(&self) -> &[(bool, bool)] {
     &self.anchors
   }
 }
 
-/// Builds the group-wide prefilter from the patterns' literals.
+/// 由各模式的字面量构建 group 级预过滤。
 ///
-/// Literals are de-duplicated (a pattern can contribute several); `ac` is
-/// `None` when there is no literal at all.
+/// 字面量去重（一条模式可贡献多个）；完全没有字面量时 `ac` 为 `None`。
 pub(crate) fn build_prefilter(
   patterns: &[Pattern],
 ) -> (Option<AhoCorasick>, Vec<Vec<usize>>, Vec<usize>) {
@@ -220,10 +213,9 @@ pub(crate) fn build_prefilter(
   (ac, lit_to_patterns, always_on)
 }
 
-/// Builds the flag-prefixed expression of one pattern.
+/// 构造一条模式的带标志前缀表达式。
 ///
-/// Prefixes are emitted in the Go upstream order `i`, `s`, `m`; patterns are
-/// compiled exactly as given otherwise.
+/// 前缀按 Go 上游顺序 `i`、`s`、`m` 发出；其余情况下模式按原样编译。
 pub(crate) fn prefix_flags(
   expr: &str,
   case_insensitive: bool,
@@ -247,7 +239,7 @@ pub(crate) fn prefix_flags(
   }
 }
 
-/// ASCII-lower-cases `data` (non-ASCII bytes pass through unchanged).
+/// 对 `data` 做 ASCII 小写化（非 ASCII 字节原样通过）。
 fn ascii_lower_of(data: &str) -> Vec<u8> {
   let mut out = Vec::with_capacity(data.len());
   for &b in data.as_bytes() {

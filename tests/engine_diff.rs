@@ -1,17 +1,15 @@
-//! Differential test: the engine backend must report a hit set byte-for-byte
-//! identical to the mvs backend and the per_pattern oracle for the same patterns
-//! and input (the M3 three-backend acceptance criterion).
+//! 差分测试：engine 后端在相同模式与输入上必须报告与 mvs 后端、
+//! per_pattern oracle 逐字节一致的命中集（M3 三后端验收标准）。
 //!
-//! Every case is run through all three backends in both precise-offset and
-//! existence-only modes; the full report (pattern index, `from`, `to`, value,
-//! dedup order, counts, `match_any` and the `scan` stream) is compared. The
-//! mvs rule sets (the M2 differential cases) are carried forward, and engine-
-//! specific cases add windowed patterns, case-insensitive (non-windowed)
-//! patterns, word-boundary (non-windowable) patterns and anchored rules.
+//! 每个用例都在全部三个后端、精确偏移与仅存在性两种模式下运行，
+//! 对比完整报告（模式序号、`from`、`to`、value、去重顺序、计数、
+//! `match_any` 与 `scan` 流）。mvs 规则集（M2 差分的用例）原样
+//! 承接，engine 专属用例另加窗口化模式、大小写不敏感（未窗口化）
+//! 模式、词边界（不可窗口化）模式与锚定规则。
 
 use minirehs::{Backend, Group, Match, Options};
 
-type Flags = (bool, bool, bool, bool); // (ci, dot_all, multiline, existence_only)
+type Flags = (bool, bool, bool, bool); // 字段：ci, dot_all, multiline, existence_only
 
 struct Case {
   name: &'static str,
@@ -21,7 +19,7 @@ struct Case {
 }
 
 const CASES: &[Case] = &[
-  // M2 rule sets (carried forward): anchored / width / case / no-literal.
+  // M2 规则集（承接）：锚定 / 宽度 / 大小写 / 无字面量。
   Case {
     name: "mvs_basic_multi_hit_dedup",
     patterns: &["admin", "token=\\w+", "user", "user"],
@@ -58,7 +56,7 @@ const CASES: &[Case] = &[
     data: "hello 123 world",
     flags: (false, false, false, false),
   },
-  // Engine-specific: windowable patterns (bounded width, no anchors/assertions).
+  // engine 专属：可窗口化模式（宽度有界、无锚定/断言）。
   Case {
     name: "engine_window_bounded_repeat",
     patterns: &[
@@ -82,7 +80,7 @@ const CASES: &[Case] = &[
     data: "zzx a b a b b a b x a123b a1b xxaba a5b a7b9",
     flags: (false, false, false, false),
   },
-  // Engine-specific: non-windowable patterns that still get candidate gating.
+  // engine 专属：不可窗口化但仍受候选门控的模式。
   Case {
     name: "engine_word_boundary_degrade",
     patterns: &["\\bfoo\\b", "foo", "fo+o", "x\\b"],
@@ -95,7 +93,7 @@ const CASES: &[Case] = &[
     data: "mm\nmid\nend end\n\nx",
     flags: (false, false, true, false),
   },
-  // Engine-specific: case-insensitive (non-windowed) groups.
+  // engine 专属：大小写不敏感（未窗口化）的 group。
   Case {
     name: "engine_case_insensitive",
     patterns: &["password", "Token", "SECRET", "user"],
@@ -108,7 +106,7 @@ const CASES: &[Case] = &[
     data: "USER admin TOKEN=abc\nadmin",
     flags: (true, false, true, false),
   },
-  // Engine-specific: existence-only mode across the cases above.
+  // engine 专属：仅存在性模式，覆盖上述用例。
   Case {
     name: "engine_existence_window",
     patterns: &["a[0-9]{1,3}b", "admin", "nope", "\\buser\\b"],
@@ -121,7 +119,7 @@ const CASES: &[Case] = &[
     data: "x admin\nline\nmid token=ab",
     flags: (true, false, true, true),
   },
-  // Empty input and empty-match edge cases.
+  // 空输入与空匹配的边界用例。
   Case {
     name: "engine_empty_input",
     patterns: &["^$", "a", "^a$", "a[0-9]b"],
@@ -146,7 +144,7 @@ fn options(flags: Flags, backend: Backend) -> Options {
     .with_backend(backend)
 }
 
-/// The full report of a group scan, in the public API's canonical order.
+/// group 扫描的完整报告，按公共 API 的规范顺序。
 fn report<'g>(group: &'g Group, data: &str) -> (Vec<Match>, Vec<usize>, Vec<&'g str>, usize, bool) {
   let hits = group.find(data);
   (
@@ -174,7 +172,7 @@ fn compare(a: &Group, b: &Group, data: &str, name: &str) {
   assert_eq!(a_count, b_count, "case {name}: count");
   assert_eq!(a_any, b_any, "case {name}: match_any");
 
-  // The streaming scan must agree too.
+  // 流式扫描也必须一致。
   let mut a_stream: Vec<Match> = Vec::new();
   a.scan(data, |m| {
     a_stream.push(*m);
@@ -188,7 +186,7 @@ fn compare(a: &Group, b: &Group, data: &str, name: &str) {
   assert_eq!(a_stream, b_stream, "case {name}: scan stream");
 }
 
-/// The three backends must agree pairwise on every case and both modes.
+/// 三个后端在每个用例、两种模式下必须两两一致。
 #[test]
 fn engine_matches_mvs_and_per_pattern() {
   for c in CASES {
@@ -220,8 +218,8 @@ fn engine_matches_mvs_and_per_pattern() {
   }
 }
 
-/// The engine backend must expose a working group for every case and report a
-/// consistent always-on count (a sanity check, independent of the oracle).
+/// engine 后端对每个用例必须给出可用 group，且常驻数自洽
+/// （sanity 检查，独立于 oracle）。
 #[test]
 fn engine_always_on_sanity() {
   for c in CASES {

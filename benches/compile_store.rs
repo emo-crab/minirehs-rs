@@ -1,14 +1,12 @@
-//! M4 performance program: compile vs image-load vs disk-cache timing.
+//! M4 性能程序：全新编译 vs 镜像加载 vs 磁盘缓存命中 的耗时对比。
 //!
-//! Measures, for a realistic WAF-style rule set, the wall time of (a) a fresh
-//! compile (`Group::build`), (b) loading the same group from an in-memory
-//! `.rehs` image (`Group::load_image`), and (c) the disk-cache hit path of
-//! `Group::load_or_compile` — and records the image size. This is the data
-//! source for `RUNTIME_PERFORMANCE.md`.
+//! 对一个真实的 WAF 风格规则集，分别测量 (a) 全新编译（`Group::build`）、
+//! (b) 从内存 `.rehs` 镜像加载同一 group（`Group::load_image`）、
+//! (c) `Group::load_or_compile` 的磁盘缓存命中路径 的耗时，并记录镜像
+//! 大小。本文件是 `RUNTIME_PERFORMANCE.md` 的数据来源。
 //!
-//! Each iteration runs the whole operation (build / load / cache hit) and
-//! black-boxes the result, so the reported time is the true per-call cost,
-//! not an amortized fraction.
+//! 每次迭代执行完整操作（build / load / 缓存命中）并对结果 black-box，
+//! 因此报告的耗时是真实的单次调用成本，而非摊薄值。
 
 use std::sync::Arc;
 
@@ -16,8 +14,8 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use minirehs::{Backend, Group, Options};
 use std::hint::black_box;
 
-/// A realistic WAF-style rule set: many literal-bearing rules plus some
-/// always-on classes/anchors (the "compile then scan" case).
+/// 真实的 WAF 风格规则集：大量含字面量的规则 + 若干常驻字符类/锚定
+/// 规则（"统一编译, 一次扫描" 场景）。
 const PATTERNS: &[&str] = &[
   "admin",
   "token=\\w+",

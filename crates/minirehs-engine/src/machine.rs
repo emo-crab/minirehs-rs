@@ -1,11 +1,9 @@
-//! The engine machine codec: encodes/decodes the compiled machine state into
-//! the opaque machine blob the `.rehs` image carries, and rebuilds a plan from it.
+//! engine 机器编解码器：把编译机器态编/解码为 `.rehs` 镜像携带的
+//! 不透明机器 blob，并从中重建计划。
 //!
-//! The blob holds each pattern's normalized required literals and, when the
-//! pattern is windowable, its neighborhood-window bounds. It carries no
-//! regex-matcher or prefilter state: the matcher is a dependency black box
-//! and the Teddy / scalar Aho-Corasick prefilters are rebuilt cheaply from
-//! the literals.
+//! blob 保存每条模式归一化后的必需字面量，以及模式可窗口化时的邻域
+//! 窗口边界。它不携带 regex 匹配器或预过滤状态：匹配器是依赖黑盒，
+//! Teddy / 标量 Aho-Corasick 预过滤可由字面量廉价重建。
 
 use std::sync::Arc;
 
@@ -18,7 +16,7 @@ use crate::plan::EnginePlan;
 use crate::teddy::Teddy;
 use crate::windows::LitWindow;
 
-/// Encodes `patterns` into the machine blob.
+/// 把 `patterns` 编码为机器 blob。
 pub fn encode(patterns: &[Pattern]) -> Vec<u8> {
   let mut w = Writer::new();
   for pattern in patterns {
@@ -38,9 +36,9 @@ pub fn encode(patterns: &[Pattern]) -> Vec<u8> {
   w.into_inner()
 }
 
-/// Decodes the machine blob back into compiled pattern states.
+/// 把机器 blob 解码回编译后的模式状态。
 ///
-/// Returns `None` when the blob is truncated or malformed (a corrupt image).
+/// blob 截断或格式错误（损坏镜像）时返回 `None`。
 pub fn decode(buf: &[u8]) -> Option<Vec<Pattern>> {
   let mut r = Reader::new(buf);
   let mut out = Vec::new();
@@ -69,12 +67,11 @@ fn read_pattern(r: &mut Reader) -> Option<Pattern> {
   Some(Pattern { literals, window })
 }
 
-/// Rebuilds an engine plan from an image machine blob and its expressions.
+/// 从镜像机器 blob 及其表达式重建 engine 计划。
 ///
-/// The expensive pure-Rust analysis (literal extraction and window
-/// computation) comes from the blob; only the shared regex matcher and the
-/// Teddy / scalar prefilters are rebuilt. Returns `Err` with a message when
-/// the blob is truncated/malformed or the matcher cannot be rebuilt.
+/// 昂贵的纯 Rust 分析（字面量提取与窗口计算）来自 blob；只重建共享
+/// regex 匹配器与 Teddy / 标量预过滤。blob 截断/格式错误、或匹配器
+/// 无法重建时返回带消息的 `Err`。
 pub fn load_machines(
   patterns: &[String],
   case_insensitive: bool,

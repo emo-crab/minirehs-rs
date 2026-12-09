@@ -1,16 +1,14 @@
-//! Criterion benchmark: M1 rule-set throughput across the backends.
+//! Criterion 基准：各后端在 M1 规则集上的扫描吞吐。
 //!
-//! Measures scan throughput of the mvs backend (the default), the engine
-//! backend (Teddy multi-literal prefilter plus neighborhood verification) and
-//! the per_pattern oracle over the M1 rule sets and a large synthetic payload. The
-//! prefiltering backends' expected advantage: literal-bearing patterns are
-//! only verified where their literal occurs; the per_pattern backend scans every
-//! pattern over the whole input.
+//! 测量 mvs 后端（默认）、engine 后端（Teddy 多字面量预过滤 +
+//! 邻域窗口验证）与 per_pattern oracle 在 M1 规则集和一个大型合成
+//! payload 上的扫描吞吐。预过滤后端的预期优势：含字面量的模式只在其
+//! 字面量出现处被验证；per_pattern 后端则对每条模式做全输入扫描。
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use minirehs::{Backend, Group, Options};
 
-/// The M1 rule sets, flattened into one group (the "compile then scan" case).
+/// M1 规则集，平铺为一个 group（"统一编译, 一次扫描" 场景）。
 const PATTERNS: &[&str] = &[
   "admin",
   "token=\\w+",
@@ -42,7 +40,7 @@ const PATTERNS: &[&str] = &[
 const LINE: &str =
   "user admin sees token=abc123 and Password=hunter2 AKIA0123456789ABCDEF the Secret is here";
 
-/// A payload of several hundred kilobytes so per-scan overhead is amortized.
+/// 数百 KB 的 payload，摊薄每次扫描的固定开销。
 fn build_payload() -> String {
   let mut payload = String::new();
   for i in 0..4000 {

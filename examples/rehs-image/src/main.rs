@@ -1,23 +1,22 @@
-//! `rehs-image` — the minirehs-rs compile-image toolchain (argh CLI).
+//! `rehs-image` — minirehs-rs 的编译镜像工具链（argh CLI）。
 //!
-//! Builds a `.rehs` compile image from a JSON list of patterns
-//! (`patterns.json`), verifies an existing image against the current
-//! compiler (`--check`), or scans an input through a built image.
+//! 从 JSON 模式列表（`patterns.json`）构建 `.rehs` 编译镜像、
+//! 用当前编译器校验已有镜像（`--check`），或用一个已构建镜像
+//! 扫描输入。
 //!
 //! ```sh
-//! # generate rules.rehs from rules.json (an array of pattern strings)
+//! # 从 rules.json（模式字符串数组）生成 rules.rehs
 //! rehs-image build --patterns rules.json --out rules.rehs
 //!
-//! # verify rules.rehs is in sync with rules.json under the current compiler
+//! # 校验 rules.rehs 在当前编译器下与 rules.json 一致
 //! rehs-image build --patterns rules.json --out rules.rehs --check
 //!
-//! # scan an input through a built image
+//! # 通过已构建镜像扫描输入
 //! rehs-image scan --image rules.rehs --input sample.txt
 //! ```
 //!
-//! This example is the Rust counterpart of the Go upstream
-//! `tools/rehs-image` generator; the `embedded` example consumes the image it
-//! produces at build time.
+//! 本示例是 Go 上游 `tools/rehs-image` 生成器的 Rust 对应物；
+//! `embedded` 示例在构建时消费它产出的镜像。
 
 mod scan;
 
@@ -28,64 +27,64 @@ use std::process::ExitCode;
 use argh::FromArgs;
 use minirehs::{Backend, Group, Options};
 
-/// The top-level image command: one subcommand.
+/// 顶层 image 命令：一个子命令。
 #[derive(FromArgs)]
 struct Cli {
-  /// the subcommand to run.
+  /// 要执行的子命令。
   #[argh(subcommand)]
   command: Command,
 }
 
-/// The `rehs-image` subcommands.
+/// `rehs-image` 的子命令。
 #[derive(FromArgs)]
 #[argh(subcommand)]
 enum Command {
-  /// build a `.rehs` image from a JSON patterns file.
+  /// 从 JSON 模式文件构建 `.rehs` 镜像。
   Build(BuildArgs),
 
-  /// scan an input through a built image.
+  /// 通过已构建镜像扫描输入。
   Scan(scan::ScanArgs),
 }
 
-/// Build a `.rehs` image from a JSON patterns file.
+/// 从 JSON 模式文件构建 `.rehs` 镜像。
 #[derive(FromArgs)]
 #[argh(subcommand, name = "build")]
-/// Build a `.rehs` image from a JSON patterns file.
+/// 从 JSON 模式文件构建 `.rehs` 镜像。
 struct BuildArgs {
-  /// the patterns file: a JSON array of pattern strings.
+  /// 模式文件：模式字符串的 JSON 数组。
   #[argh(option)]
   patterns: PathBuf,
 
-  /// the output `.rehs` image file (`--check` reads it instead of writing).
+  /// 输出 `.rehs` 镜像文件（`--check` 时读它而不写入）。
   #[argh(option, default = "PathBuf::from(\"rules.rehs\")")]
   out: PathBuf,
 
-  /// the backend to compile with.
+  /// 用于编译的后端。
   #[argh(option, default = "String::from(\"mvs\")")]
   backend: String,
 
-  /// verify an existing image against the current compiler (byte-for-byte)
-  /// instead of writing one; a stale image is a non-zero exit.
+  /// 用当前编译器（逐字节）校验已有镜像而不是写入新镜像；
+  /// 镜像过期时以非零码退出。
   #[argh(switch)]
   check: bool,
 
-  /// match case-insensitively.
+  /// 大小写不敏感匹配。
   #[argh(switch)]
   case_insensitive: bool,
 
-  /// let `.` match newlines.
+  /// 开启 dot_all，让 `.` 匹配换行。
   #[argh(switch)]
   dot_all: bool,
 
-  /// let `^`/`$` match line boundaries.
+  /// 开启 multiline，让 `^`/`$` 匹配行边界。
   #[argh(switch)]
   multiline: bool,
 
-  /// report existence only (no offsets).
+  /// 仅报告存在性（不报偏移）。
   #[argh(switch)]
   existence_only: bool,
 
-  /// the minimum required-literal length for the prefiltering backends.
+  /// 预过滤后端的必需字面量最小长度。
   #[argh(option, default = "2")]
   min_literal_len: usize,
 }
@@ -147,7 +146,7 @@ fn build(args: BuildArgs) -> Result<(), String> {
   Ok(())
 }
 
-/// Reads a JSON array of pattern strings from `path`.
+/// 从 `path` 读取模式字符串的 JSON 数组。
 fn read_patterns(path: &std::path::Path) -> Result<Vec<String>, String> {
   let raw = fs::read(path).map_err(|err| format!("read {}: {err}", path.display()))?;
   let json: Vec<String> = serde_json::from_slice(&raw)
@@ -166,7 +165,7 @@ fn read_patterns(path: &std::path::Path) -> Result<Vec<String>, String> {
   Ok(json)
 }
 
-/// Builds the group options from the build arguments.
+/// 由 build 参数构造 group 选项。
 fn options_of(args: &BuildArgs) -> Result<Options, String> {
   let backend = match args.backend.as_str() {
     "mvs" => Backend::Mvs,

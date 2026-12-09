@@ -1,5 +1,4 @@
-//! The `rehs-image scan` subcommand: load a built image and scan an input
-//! through it, printing the hits.
+//! `rehs-image scan` 子命令：加载已构建镜像并扫描输入，打印命中。
 
 use std::fs;
 use std::path::PathBuf;
@@ -7,28 +6,28 @@ use std::path::PathBuf;
 use argh::FromArgs;
 use minirehs::Group;
 
-/// Scan an input through a built image.
+/// 通过已构建镜像扫描一个输入。
 #[derive(FromArgs)]
 #[argh(subcommand, name = "scan")]
 pub struct ScanArgs {
-  /// the `.rehs` image file.
+  /// 要加载的 .rehs 镜像文件。
   #[argh(option)]
   image: PathBuf,
 
-  /// the input file to scan (defaults to stdin when `--input` is omitted).
+  /// 待扫描的输入文件（省略 `--input` 时默认读 stdin）。
   #[argh(option)]
   input: Option<PathBuf>,
 
-  /// print only the pattern indices that hit (one per line).
+  /// 只打印命中的模式序号（每行一个）。
   #[argh(switch)]
   matched: bool,
 
-  /// stop at the first hit (existence check; prints `hit` or `no-hit`).
+  /// 首次命中即停（存在性检查；打印 `hit` 或 `no-hit`）。
   #[argh(switch)]
   any: bool,
 }
 
-/// Runs the scan subcommand.
+/// 执行 scan 子命令。
 pub fn run(args: ScanArgs) -> Result<(), String> {
   let image =
     fs::read(&args.image).map_err(|err| format!("read {}: {err}", args.image.display()))?;

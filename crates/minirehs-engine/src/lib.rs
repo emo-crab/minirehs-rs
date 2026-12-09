@@ -1,20 +1,16 @@
-//! engine backend of minirehs: Teddy-style multi-literal prefilter plus
-//! neighborhood-window verification, with a scalar Aho-Corasick reference
-//! path.
+//! minirehs 的 engine 后端：Teddy 风格多字面量预过滤 + 邻域窗口验证，
+//! 附标量 Aho-Corasick 参考路径。
 //!
-//! Every pattern is analyzed for its required literals (OR semantics) and,
-//! when possible, a bounded neighborhood window. A Teddy bit-parallel
-//! multi-literal scan locates candidate patterns in one pass; a pattern whose
-//! required literal never occurs is never verified, and a windowable pattern
-//! is verified only inside the small window around its literal hits. The
-//! shared `regex`-based matcher supplies the exact hit set, so the backend is
-//! byte-identical to the per_pattern oracle.
+//! 每条模式都被分析出必需字面量（OR 语义），并在可能时分析出有界邻域
+//! 窗口。Teddy 位并行多字面量扫描一次定位候选模式；必需字面量从不出现
+//! 的模式绝不被验证，可窗口化的模式只在其字面量命中周围的小窗口内
+//! 验证。共享的 `regex` 匹配器提供精确命中集，因此该后端与 per_pattern
+//! oracle 逐字节一致。
 //!
-//! Two prefilter tiers mirror the Go upstream:
-//! - tier 2: the Teddy bit-parallel scan (the runtime path, pure Rust u64
-//!   bit-parallel, no FFI);
-//! - tier 3: the scalar Aho-Corasick reference executor (fallback and the
-//!   cross-check oracle for the Teddy path).
+//! 两档预过滤与 Go 上游对应：
+//! - tier 2：Teddy 位并行扫描（运行路径，纯 Rust u64 位并行，无 FFI）；
+//! - tier 3：标量 Aho-Corasick 参考执行器（兜底，兼作 Teddy 路径的
+//!   交叉校验 oracle）。
 
 mod aho;
 mod build;

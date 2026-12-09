@@ -3,33 +3,29 @@ use regex_syntax::hir::{Hir, HirKind};
 use crate::errors::MvsError;
 use crate::nfa::Nfa;
 
-/// The compiled form of one pattern inside the mvs plan.
+/// mvs 计划中一条模式的编译形式。
 ///
-/// Either an `nfa` (the Glushkov bit-parallel automaton, used for the
-/// existence fast-path) or, when the pattern is too large or uses an
-/// unsupported construct, `None`, in which case the pattern is verified
-/// through the shared per-pattern matcher. `literals` feed the group-wide
-/// Aho-Corasick prefilter and are already normalized (ASCII lower-cased for
-/// case-insensitive groups); a pattern whose `literals` is empty is always-on
-/// and is verified on every scan.
+/// 要么是一个 `nfa`（Glushkov 位并行自动机，用于存在性快路径）；要么
+/// 在模式过大或用了不支持的构造时为 `None`，此时该模式通过共享逐条
+/// 匹配器验证。`literals` 喂给 group 级 Aho-Corasick 预过滤，已归一化
+/// （大小写不敏感 group 做了 ASCII 小写化）；`literals` 为空的模式是
+/// 常驻模式，每次扫描都验证。
 pub(crate) struct Pattern {
-  /// The bit-parallel NFA, when one could be built for this pattern.
+  /// 位并行 NFA（该模式可构建时）。
   pub(crate) nfa: Option<Nfa>,
-  /// Required literals (OR semantics) for the prefilter, normalized.
+  /// 供预过滤的必需字面量（OR 语义），已归一化。
   pub(crate) literals: Vec<Vec<u8>>,
-  /// Top-level anchoring `(start, end)` for group metadata (text and line
-  /// anchors).
+  /// 供 group 元数据的顶层锚定 `(start, end)`（文本与行锚点）。
   pub(crate) anchors: (bool, bool),
 }
 
 impl Pattern {
-  /// Builds the compile-time state of one pattern.
+  /// 构建一条模式的编译期状态。
   ///
-  /// Two HIR parses are used: the group-flagged (case-folded when
-  /// `case_insensitive`) HIR drives the NFA, and the exact (never
-  /// case-folded) HIR drives literal extraction, so case-insensitive ASCII
-  /// literals are still recoverable and only pure-ASCII ones are prefiltered
-  /// (non-ASCII case folds differ by bytes and would cause false negatives).
+  /// 使用两次 HIR 解析：带 group 标志（`case_insensitive` 时大小写折叠）
+  /// 的 HIR 驱动 NFA；精确（绝不折叠）的 HIR 驱动字面量提取，这样大小写
+  /// 不敏感模式中的 ASCII 字面量仍可恢复，且只有纯 ASCII 字面量参与
+  /// 预过滤（非 ASCII 的大小写折叠按字节不同，会造成漏报）。
   pub(crate) fn compile(
     expression: &str,
     case_insensitive: bool,
@@ -56,10 +52,10 @@ impl Pattern {
   }
 }
 
-/// The compile-time position limit for a single pattern's NFA.
+/// 单条模式 NFA 的编译期位置上限。
 pub(crate) const MAX_POSITIONS: usize = 4096;
 
-/// Parses `expression` into HIR under the given group flags.
+/// 在给定 group 标志下把 `expression` 解析为 HIR。
 fn parse(
   expression: &str,
   case_insensitive: bool,
@@ -78,13 +74,12 @@ fn parse(
   })
 }
 
-/// Keeps only pure-ASCII literals and ASCII-lower-cases them, for use in a
-/// case-insensitive group's prefilter.
+/// 只保留纯 ASCII 字面量并做 ASCII 小写化，供大小写不敏感 group
+/// 的预过滤使用。
 ///
-/// A non-ASCII literal is dropped (the pattern degrades to always-on for the
-/// prefilter): its case folds differ by bytes (e.g. `e`/`E`), so an
-/// ASCII-lower-cased scan could miss them. ASCII literals match under
-/// ASCII-lower-casing of the data exactly as the case-folded NFA does.
+/// 非 ASCII 字面量被丢弃（该模式对预过滤而言降级为常驻）：其大小写
+/// 折叠按字节不同（如 `e`/`E`），ASCII 小写化扫描可能漏掉它们。ASCII
+/// 字面量在数据做 ASCII 小写化后的匹配结果与折叠后的 NFA 完全一致。
 fn ascii_safe_literals(literals: &[Vec<u8>]) -> Vec<Vec<u8>> {
   let mut out = Vec::with_capacity(literals.len());
   for lit in literals {
@@ -110,11 +105,10 @@ pub(crate) fn is_end_text_look(node: &Hir) -> bool {
   matches!(node.kind(), HirKind::Look(regex_syntax::hir::Look::End))
 }
 
-/// Classifies the top-level anchoring of a HIR tree for reporting.
+/// 为上报目的分类 HIR 树的顶层锚定。
 ///
-/// Broader than the NFA's own anchor handling: both text anchors (always) and
-/// line anchors (under multiline) count. Only the leading/trailing nodes of a
-/// top-level concatenation are inspected.
+/// 比 NFA 自身的锚点处理更宽：文本锚点（总是）与行锚点（multiline 下）
+/// 都计入。只检查顶层连接的首/尾节点。
 pub(crate) fn anchoring_of(hir: &Hir) -> (bool, bool) {
   use regex_syntax::hir::Look;
   let (head, tail) = match hir.kind() {

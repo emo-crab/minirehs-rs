@@ -5,16 +5,14 @@ use crate::Options;
 use crate::errors::Error;
 use crate::pattern_info::Anchor;
 
-/// The internal contract a matching backend implements.
+/// 匹配后端实现的内部契约。
 ///
-/// A backend compiles the patterns of one group, once, into an immutable
-/// `Send + Sync` plan that is then shared across any number of concurrent
-/// scans of the same group.
+/// 后端把一个 group 的模式一次编译为不可变的 `Send + Sync` 计划，随后供
+/// 任意多个对同一 group 的并发扫描共享。
 pub(crate) trait Backend: Send + Sync {
-  /// Compiles the group's patterns into a scan-ready plan.
+  /// 把 group 的模式编译为可直接扫描的计划。
   ///
-  /// `pattern_index` is forwarded into errors so a failing expression can be
-  /// located in the compile input.
+  /// `pattern_index` 随错误转发，以便在编译输入中定位失败的表达式。
   fn compile(
     &self,
     options: &Options,
@@ -23,19 +21,17 @@ pub(crate) trait Backend: Send + Sync {
   ) -> std::result::Result<CompiledPlan, Error>;
 }
 
-/// The product of [`Backend::compile`]: the scan-ready plan, the number of
-/// always-on patterns and the per-pattern anchoring flags.
+/// [`Backend::compile`] 的产物：可扫描计划、常驻模式数、逐模式锚定标志。
 pub(crate) type CompiledPlan = (Arc<dyn ScanPlan>, usize, Vec<Anchor>);
 
-/// A compiled group plan produced by a [`Backend`].
+/// 由 [`Backend`] 产出的已编译 group 计划。
 pub(crate) trait ScanPlan: Send + Sync {
-  /// Scans `data`, forwarding every hit to `handler`.
+  /// 扫描 `data`，把每条命中转发给 `handler`。
   ///
-  /// Returns `false` when `handler` requested early termination, `true` when
-  /// the scan ran to completion.
+  /// `handler` 请求提前终止时返回 `false`，扫描完整跑完返回 `true`。
   fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool;
 
-  /// The compiled machine state in the image machine-blob form, or `None` for
-  /// a backend that cannot be exported to an image (the per_pattern oracle).
+  /// 镜像机器 blob 形式的编译机器态；无法导出镜像的后端（per_pattern
+  /// oracle）返回 `None`。
   fn machines(&self) -> Option<Vec<u8>>;
 }

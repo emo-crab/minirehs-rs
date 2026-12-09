@@ -1,12 +1,11 @@
-//! The on-disk image cache.
+//! 磁盘镜像缓存。
 //!
-//! One group maps to one file in a directory: the file name is the compile
-//! identity's 16-hex-digit FNV-1a hash, so a change to any expression, the
-//! pattern order, or any effective option misses the cache and recompiles.
-//! Writes are atomic (a sibling temp file, fsync, then rename over the cache
-//! file), so a crashed write never leaves a half-written cache entry; readers
-//! only ever see a complete file. A corrupt or incompatible cache file is a
-//! fallback, not an error: the caller recompiles and replaces it.
+//! 一个 group 对应一个目录中的一个文件：文件名是编译 identity 的
+//! 16 位十六进制 FNV-1a 哈希，因此任何表达式、模式顺序或生效选项
+//! 变化都会未命中并重新编译。写入是原子的（兄弟临时文件、fsync、再
+//! rename 覆盖缓存文件），崩溃的写入绝不会留下半写条目；读取方只能
+//! 看到完整文件。损坏或不兼容的缓存文件是回退而非错误：调用方重新
+//! 编译并替换它。
 
 use std::fs;
 use std::io::Write;
@@ -14,22 +13,22 @@ use std::path::Path;
 
 use crate::errors::{Error, Result};
 
-/// The file name of the cache file for an identity (16 hex digits + `.rehs`).
+/// 某 identity 缓存文件的文件名（16 位十六进制 + `.rehs`）。
 pub(crate) fn cache_file_name(identity: u64) -> String {
   format!("{identity:016x}.rehs")
 }
 
-/// Reads the cache file for `dir` + `identity`, or `None` when it is absent.
+/// 读取 `dir` + `identity` 的缓存文件；不存在时返回 `None`。
 ///
-/// A present-but-corrupt or incompatible file is *removed* (it is stale or
-/// damaged, and the caller will recompile and rewrite it) and reported as
-/// `None`; only a genuine read I/O failure is an error.
+/// 存在但损坏或不兼容的文件会被*删除*（它已过期或已损坏，调用方会
+/// 重新编译并重写），并以 `None` 上报；只有真正的读取 I/O 失败才是
+/// 错误。
 pub(crate) fn read(dir: &Path, identity: u64) -> Result<Option<Vec<u8>>> {
   let path = dir.join(cache_file_name(identity));
   match fs::read(&path) {
     Ok(bytes) => {
-      // Pre-validate before handing the bytes to the caller: a corrupt cache
-      // is not an I/O failure, so remove it and fall back to a miss.
+      // 把字节交给调用方之前先预校验：损坏的缓存不是 I/O 失败，
+      // 删除它并回退为未命中。
       if !crate::image::cheap_valid(&bytes) {
         tracing::warn!("removing corrupt image cache entry at {}", path.display());
         let _ = fs::remove_file(&path);
@@ -45,10 +44,10 @@ pub(crate) fn read(dir: &Path, identity: u64) -> Result<Option<Vec<u8>>> {
   }
 }
 
-/// Atomically writes `image` to the cache file for `dir` + `identity`.
+/// 原子地把 `image` 写入 `dir` + `identity` 的缓存文件。
 ///
-/// The write goes to a sibling temp file which is fsynced and then renamed
-/// over the target; the target directory is created on demand.
+/// 写入先落到兄弟临时文件，fsync 后 rename 覆盖目标；目标目录按需
+/// 创建。
 pub(crate) fn write(dir: &Path, identity: u64, image: &[u8]) -> Result<()> {
   fs::create_dir_all(dir).map_err(|err| Error::ImageIo {
     reason: format!("create cache directory {}: {err}", dir.display()),

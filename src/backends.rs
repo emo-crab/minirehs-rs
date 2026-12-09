@@ -1,9 +1,8 @@
-//! Backend adapters for the public `Group` API.
+//! 公共 `Group` API 的后端适配器。
 //!
-//! Each backend is a thin adapter that compiles the group's patterns into a
-//! shared [`ScanPlan`] and reports the pattern anchoring for metadata. The
-//! backends themselves live in their own crates; this module only wires them
-//! into the `Group` build path.
+//! 每个后端是一个薄适配器：把 group 的模式编译为共享的 [`ScanPlan`]，并
+//! 上报模式锚定元数据。后端本体位于各自的 crate；本模块只负责把它们接
+//! 进 `Group` 的构建路径。
 
 use std::sync::Arc;
 
@@ -18,11 +17,11 @@ use crate::Match;
 use crate::options::Options;
 use crate::pattern_info::{Anchor, PatternInfo};
 
-/// Validates the compile input and compiles it with the selected backend.
+/// 校验编译输入并用选中的后端编译。
 ///
-/// Returns the scan plan, the always-on pattern count and the per-pattern
-/// anchoring metadata. Fails with [`Error::EmptyPatterns`],
-/// [`Error::EmptyExpression`] or the selected backend's compile error.
+/// 返回扫描计划、常驻模式数与逐模式锚定元数据。可能失败于
+/// [`Error::EmptyPatterns`]、[`Error::EmptyExpression`] 或所选后端的
+/// 编译错误。
 pub(crate) fn compile_group(
   patterns: &[String],
   options: &Options,
@@ -74,8 +73,8 @@ impl Backend for EngineBackend {
     )
     .map_err(Error::Engine)?;
     let always_on = plan.num_always_on();
-    // The engine plan degrades non-windowable patterns to full verification;
-    // anchoring metadata keeps the conservative top-level classification.
+    // engine 计划把不可窗口化的模式降级为全量验证；锚定元数据保持
+    // 保守的顶层分类。
     let anchors = patterns
       .iter()
       .map(|expression| PatternInfo::from_expression(expression))
@@ -161,16 +160,15 @@ impl Backend for PerPatternBackend {
     patterns: &[String],
     _pattern_index: usize,
   ) -> std::result::Result<(Arc<dyn ScanPlan>, usize, Vec<Anchor>), Error> {
-    // Recompile each pattern with the group-level flag prefix (Go upstream
-    // buildExprWithFlags order: (?i)(?s)(?m)). The per_pattern error already
-    // carries the failing pattern's index.
+    // 用 group 级标志前缀重新编译每条模式（Go 上游 buildExprWithFlags
+    // 顺序：(?i)(?s)(?m)）。per_pattern 错误已携带失败模式的索引。
     let prefixed = patterns
       .iter()
       .map(|p| prefix_flags(p, options))
       .collect::<Vec<_>>();
     let plan = Plan::compile(&prefixed, options.existence_only_enabled())?;
-    // The per_pattern backend pre-filters nothing: every pattern is always-on, and
-    // anchoring stays the conservative top-level classification.
+    // per_pattern 后端不做任何预过滤：所有模式都是常驻，锚定保持
+    // 保守的顶层分类。
     let anchors = patterns
       .iter()
       .map(|expression| PatternInfo::from_expression(expression))
@@ -193,15 +191,14 @@ impl ScanPlan for PerPatternPlan {
   }
 
   fn machines(&self) -> Option<Vec<u8>> {
-    // The per_pattern oracle has no compiled machine of its own to export.
+    // per_pattern oracle 没有可导出的自编译机器态。
     None
   }
 }
 
-/// Builds the flag-prefixed expression of one pattern.
+/// 构造一条模式的带标志前缀表达式。
 ///
-/// Prefixes are emitted in the Go upstream order `i`, `s`, `m`; patterns are
-/// compiled exactly as given otherwise.
+/// 前缀按 Go 上游顺序 `i`、`s`、`m` 发出；其余情况下模式按原样编译。
 fn prefix_flags(expr: &str, options: &Options) -> String {
   let mut prefix = String::new();
   if options.case_insensitive_enabled() {
@@ -220,8 +217,7 @@ fn prefix_flags(expr: &str, options: &Options) -> String {
   }
 }
 
-/// Rebuilds a scan plan from an image machine blob and its expressions,
-/// dispatching on the backend recorded in the image.
+/// 从镜像机器 blob 及其表达式重建扫描计划，按镜像记录的后端分派。
 pub(crate) fn load_plan(
   patterns: &[String],
   options: &Options,

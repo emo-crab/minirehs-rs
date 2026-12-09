@@ -1,47 +1,45 @@
-/// The effective compile attributes and a conservative anchoring classification
-/// of one pattern in a group.
+/// 一条模式在 group 中的生效编译属性与保守锚定分类。
 ///
-/// Built once at [`Group::build`](crate::Group::build). The group options
-/// are applied uniformly, so the flag fields report those effective options.
-/// The mvs backend derives anchoring from the parsed HIR (top-level text and
-/// line anchors); the per_pattern backend keeps the conservative top-level string
-/// classification.
+/// 在 [`Group::build`](crate::Group::build) 时构建一次。group 选项
+/// 统一生效，因此标志字段报告的是生效选项。mvs 后端从解析出的 HIR
+/// 推导锚定（顶层文本与行锚点）；per_pattern 后端保持保守的顶层
+/// 字符串分类。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatternInfo {
-  /// The pattern expression exactly as supplied to the group.
+  /// 模式表达式，与传入 group 的原文一致。
   pub expression: String,
-  /// Whether the pattern compiles case-insensitively (group `case_insensitive`).
+  /// 模式是否按大小写不敏感编译（group `case_insensitive`）。
   pub case_insensitive: bool,
-  /// Whether `.` matches newlines (group `dot_all`).
+  /// `.` 是否匹配换行（group `dot_all`）。
   pub dot_all: bool,
-  /// Whether `^`/`$` match line boundaries (group `multiline`).
+  /// `^`/`$` 是否匹配行边界（group `multiline`）。
   pub multiline: bool,
-  /// Conservative anchoring classification of the pattern.
+  /// 模式的保守锚定分类。
   pub anchored: Anchor,
 }
 
-/// An anchoring classification of a pattern.
+/// 模式的锚定分类。
 ///
-/// `Start` means the pattern cannot match before the input (or a line, under
-/// multiline), `End` means it cannot match past the end, `Both` means it is
-/// pinned to the whole input (or line). The mvs backend derives it from the
-/// parsed HIR; the per_pattern backend approximates it from the top-level string.
+/// `Start` 表示模式不可能匹配在输入起点之前（multiline 下为行起点
+/// 之前），`End` 表示不可能越过输入终点，`Both` 表示钉死在整个输入
+/// （或整行）上。mvs 后端从解析出的 HIR 推导；per_pattern 后端从
+/// 顶层字符串近似。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Anchor {
-  /// No top-level anchor; the pattern may match anywhere.
+  /// 无顶层锚点；模式可在任意位置匹配。
   #[default]
   None,
-  /// Anchored at the start (`^` or `\A`).
+  /// 起点锚定（`^` 或 `\A`）。
   Start,
-  /// Anchored at the end (`$` or `\z`).
+  /// 终点锚定（`$` 或 `\z`）。
   End,
-  /// Anchored at both start and end.
+  /// 起点与终点均锚定。
   Both,
 }
 
 impl Anchor {
-  /// Builds the classification from the `(anchored_at_start, anchored_at_end)`
-  /// flags computed by a backend.
+  /// 由后端计算出的 `(anchored_at_start, anchored_at_end)` 标志构建
+  /// 分类。
   pub(crate) fn from_parts(start: bool, end: bool) -> Self {
     match (start, end) {
       (true, true) => Self::Both,
@@ -53,10 +51,10 @@ impl Anchor {
 }
 
 impl PatternInfo {
-  /// Classifies the top-level anchoring of `expression`.
+  /// 分类 `expression` 的顶层锚定。
   ///
-  /// A leading `(?...)` flags group (e.g. `(?i)`, `(?ism)`) is ignored before
-  /// inspecting the first/last significant character.
+  /// 检查首/末个实质字符之前，先忽略前导的 `(?...)` 标志组（如
+  /// `(?i)`、`(?ism)`）。
   pub(crate) fn from_expression(expression: &str) -> Anchor {
     let body = skip_flags_group(expression);
     let start = body.starts_with('^') || body.starts_with(r"\A");
@@ -65,7 +63,7 @@ impl PatternInfo {
   }
 }
 
-/// Skips a single leading `(?...)` flags group, returning the rest.
+/// 跳过单个前导 `(?...)` 标志组，返回其余部分。
 fn skip_flags_group(expression: &str) -> &str {
   let Some(close) = expression
     .strip_prefix("(?")
@@ -74,8 +72,8 @@ fn skip_flags_group(expression: &str) -> &str {
     return expression;
   };
   let inner = &expression[2..2 + close];
-  // A pure flags group contains only flag letters (and `?`/`-` for inline
-  // negation); otherwise it is a sub-expression, not a flags group.
+  // 纯标志组只含标志字母（以及内联取反用的 `?`/`-`）；否则它是子
+  // 表达式，不是标志组。
   let is_flags = !inner.is_empty()
     && inner
       .bytes()

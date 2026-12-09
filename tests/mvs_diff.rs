@@ -1,15 +1,14 @@
-//! Differential test: the mvs backend must report a hit set byte-for-byte
-//! identical to the per_pattern oracle for the same patterns and input.
+//! 差分测试：mvs 后端在相同模式与输入上必须报告与 per_pattern oracle
+//! 逐字节一致的命中集。
 //!
-//! This is the M2 acceptance criterion. Every case is run through both the
-//! mvs backend (the default) and the explicit per_pattern backend, in both
-//! precise-offset and existence-only modes, and the full report (pattern
-//! index, `from`, `to`, value, dedup order, counts, `match_any` and the
-//! `scan` stream) is compared field by field.
+//! 这是 M2 的验收标准。每个用例都在 mvs 后端（默认）与显式指定的
+//! per_pattern 后端、精确偏移与仅存在性两种模式下运行，完整报告
+//! （模式序号、`from`、`to`、value、去重顺序、计数、`match_any` 与
+//! `scan` 流）逐字段对比。
 
 use minirehs::{Backend, Group, Match, Options};
 
-type Flags = (bool, bool, bool, bool); // (ci, dot_all, multiline, existence_only)
+type Flags = (bool, bool, bool, bool); // 字段：ci, dot_all, multiline, existence_only
 
 struct Case {
   name: &'static str,
@@ -19,7 +18,7 @@ struct Case {
 }
 
 const CASES: &[Case] = &[
-  // M1 rule sets (carried forward).
+  // M1 规则集（承接）。
   Case {
     name: "basic_multi_hit_dedup",
     patterns: &["admin", "token=\\w+", "user", "user"],
@@ -92,7 +91,7 @@ const CASES: &[Case] = &[
     data: "aaabaab ababab",
     flags: (false, false, false, false),
   },
-  // M2 additions: anchored / width / case / no-literal rules.
+  // M2 新增：锚定 / 宽度 / 大小写 / 无字面量规则。
   Case {
     name: "anchored_start_end",
     patterns: &["^a", "z$", "^a$", "^", "a|b", "aa|a"],
@@ -159,7 +158,7 @@ fn options(flags: Flags, backend: Backend) -> Options {
     .with_backend(backend)
 }
 
-/// The full report of a group scan, in the public API's canonical order.
+/// group 扫描的完整报告，按公共 API 的规范顺序。
 fn report<'g>(group: &'g Group, data: &str) -> (Vec<Match>, Vec<usize>, Vec<&'g str>, usize, bool) {
   let hits = group.find(data);
   (
@@ -197,7 +196,7 @@ fn compare(c: &Case) {
   assert_eq!(m_count, s_count, "case {}: count", c.name);
   assert_eq!(m_any, s_any, "case {}: match_any", c.name);
 
-  // The streaming scan must agree too.
+  // 流式扫描也必须一致。
   let mut m_stream: Vec<Match> = Vec::new();
   mvs.scan(c.data, |m| {
     m_stream.push(*m);
@@ -218,7 +217,7 @@ fn mvs_matches_per_pattern_oracle() {
   }
 }
 
-/// Existence-only hits must carry the sentinel (no offsets).
+/// 仅存在性模式的命中必须携带哨兵值（无偏移）。
 #[test]
 fn mvs_existence_only_sentinels() {
   let c = CASES

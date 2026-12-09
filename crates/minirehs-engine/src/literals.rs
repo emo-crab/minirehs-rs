@@ -1,32 +1,26 @@
 use regex_syntax::hir::{Class, Hir, HirKind};
 
-/// Extracts the required literals of `hir` (OR semantics): any match of the
-/// pattern contains at least one of the returned literals.
+/// 提取 `hir` 的必需字面量（OR 语义）：模式的任何匹配都至少包含
+/// 返回字面量中的一个。
 ///
-/// The extraction is conservative and correct-first:
-/// - a literal node yields its bytes (when at least `min_len` long);
-/// - a character class yields the single code point it can match, if exactly
-///   one (when at least `min_len` long);
-/// - a concatenation yields the literals of every element (a match contains
-///   all of them, so any of them is required);
-/// - an alternation yields its branches' literals only when every branch
-///   supplies at least one (otherwise the alternation has no required
-///   literal);
-/// - a repetition with `min >= 1` yields its sub's literals; `min == 0`
-///   yields none;
-/// - captures pass through; anything else (assertions, empty, `*`/`?`)
-///   contributes nothing.
+/// 提取是保守的、正确性优先的：
+/// - 字面量节点产出其字节（长度至少 `min_len` 时）；
+/// - 字符类在其恰能匹配单个码点时产出该码点（长度至少 `min_len` 时）；
+/// - 连接产出每个元素的字面量（任何匹配都包含它们全部，因此其中任意
+///   一个都是必需的）；
+/// - 交替仅在其每个分支都至少供给一个字面量时产出各分支的字面量
+///   （否则该交替没有必需字面量）；
+/// - `min >= 1` 的重复产出子式的字面量；`min == 0` 不产出；
+/// - 捕获直接透传；其余（断言、空、`*`/`?`）不贡献。
 ///
-/// A pattern whose result is empty is always-on: it is verified on every
-/// scan instead of being prefiltered.
+/// 结果为空的模式是常驻模式：每次扫描都验证，而不是走预过滤。
 pub(crate) fn required_literals(hir: &Hir, min_len: usize) -> Vec<Vec<u8>> {
   let mut out: Vec<Vec<u8>> = Vec::new();
   collect(hir, min_len, &mut out);
   out
 }
 
-/// Recursive collection of required literals into `out` (duplicates allowed;
-/// the prefilter de-dupes them at build time).
+/// 递归收集必需字面量到 `out`（允许重复；预过滤在构建时去重）。
 fn collect(node: &Hir, min_len: usize, out: &mut Vec<Vec<u8>>) {
   match node.kind() {
     HirKind::Literal(lit) => push_if_long(lit.0.as_ref(), min_len, out),
@@ -43,8 +37,7 @@ fn collect(node: &Hir, min_len: usize, out: &mut Vec<Vec<u8>>) {
       }
     }
     HirKind::Alternation(subs) => {
-      // Every branch must supply at least one literal for the alternation to
-      // have a required literal.
+      // 交替要有必需字面量，必须每个分支都至少供给一个。
       let mut all = true;
       let mut branch_lits: Vec<Vec<Vec<u8>>> = Vec::with_capacity(subs.len());
       for sub in subs {
@@ -71,8 +64,8 @@ fn collect(node: &Hir, min_len: usize, out: &mut Vec<Vec<u8>>) {
   }
 }
 
-/// The single code point a class matches, if it is exactly one; `None` when
-/// the class matches zero or more than one code point.
+/// 字符类恰能匹配的单个码点；类匹配零个或多个多于一个的码点时
+/// 为 `None`。
 fn single_class_literal(class: &Class) -> Option<Vec<u8>> {
   let unicode = match class {
     Class::Unicode(c) => c,
@@ -92,20 +85,19 @@ fn single_class_literal(class: &Class) -> Option<Vec<u8>> {
   Some(c.encode_utf8(&mut buf).as_bytes().to_vec())
 }
 
-/// Pushes `lit` into `out` when it is at least `min_len` bytes long.
+/// `lit` 长度至少 `min_len` 字节时压入 `out`。
 fn push_if_long(lit: &[u8], min_len: usize, out: &mut Vec<Vec<u8>>) {
   if lit.len() >= min_len {
     out.push(lit.to_vec());
   }
 }
 
-/// Keeps only pure-ASCII literals and ASCII-lower-cases them, for use in a
-/// case-insensitive group's prefilter.
+/// 只保留纯 ASCII 字面量并做 ASCII 小写化，供大小写不敏感 group
+/// 的预过滤使用。
 ///
-/// A non-ASCII literal is dropped (the pattern degrades to always-on for the
-/// prefilter): its case folds differ by bytes, so an ASCII-lower-cased scan
-/// could miss them. ASCII literals match under ASCII-lower-casing of the
-/// data exactly as the case-folded matcher does.
+/// 非 ASCII 字面量被丢弃（该模式对预过滤而言降级为常驻）：其大小写
+/// 折叠按字节不同，ASCII 小写化扫描可能漏掉它们。ASCII 字面量在数据
+/// 做 ASCII 小写化后的匹配结果与折叠后的匹配器完全一致。
 pub(crate) fn ascii_safe_literals(literals: &[Vec<u8>]) -> Vec<Vec<u8>> {
   let mut out = Vec::with_capacity(literals.len());
   for lit in literals {
@@ -121,10 +113,10 @@ pub(crate) fn ascii_safe_literals(literals: &[Vec<u8>]) -> Vec<Vec<u8>> {
   out
 }
 
-/// ASCII-lower-cases `data` (non-ASCII code points pass through unchanged).
+/// 对 `data` 做 ASCII 小写化（非 ASCII 码点原样通过）。
 ///
-/// Length-preserving, so byte offsets stay valid against the original data.
-/// Built by code point so the result is always valid UTF-8.
+/// 长度保持不变，因此字节偏移对原始数据仍然有效。按码点构建，结果
+/// 恒为合法 UTF-8。
 pub(crate) fn ascii_lower_of(data: &str) -> String {
   let mut out = String::with_capacity(data.len());
   for c in data.chars() {

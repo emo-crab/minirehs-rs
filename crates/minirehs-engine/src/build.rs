@@ -8,12 +8,11 @@ use crate::pattern::Pattern;
 use crate::plan::EnginePlan;
 use crate::teddy::Teddy;
 
-/// Compiles `patterns` into an engine plan.
+/// 把 `patterns` 编译为 engine 计划。
 ///
-/// The group-flagged expressions are compiled into the shared `regex` matcher
-/// (the exact hit source), each pattern is analyzed for its required literals
-/// and neighborhood window, and the group-wide literal set feeds the Teddy
-/// prefilter (tier 2) and the scalar Aho-Corasick reference (tier 3).
+/// 带 group 标志的表达式被编译进共享 `regex` 匹配器（精确命中来源），
+/// 每条模式被分析出必需字面量与邻域窗口，group 级字面量集喂给 Teddy
+/// 预过滤（tier 2）与标量 Aho-Corasick 参考（tier 3）。
 pub(crate) fn build_plan(
   patterns: &[String],
   case_insensitive: bool,
@@ -58,10 +57,10 @@ pub(crate) fn build_plan(
   }))
 }
 
-/// Builds the group-wide literal index from the patterns' literals.
+/// 由各模式的字面量构建 group 级字面量索引。
 ///
-/// Literals are de-duplicated (a pattern can contribute several); the third
-/// return lists the patterns with no usable literal (always-on).
+/// 字面量去重（一条模式可贡献多个）；第三个返回值列出没有可用字面量
+/// 的模式（常驻）。
 pub(crate) fn build_literal_index(
   patterns: &[Pattern],
 ) -> (Vec<Vec<u8>>, Vec<Vec<usize>>, Vec<usize>) {
@@ -90,8 +89,7 @@ pub(crate) fn build_literal_index(
   (literals, lit_to_patterns, always_on)
 }
 
-/// Builds the flag-prefixed expression of one pattern (Go upstream order `i`,
-/// `s`, `m`).
+/// 构造一条模式的带标志前缀表达式（Go 上游顺序 `i`、`s`、`m`）。
 pub(crate) fn prefix_flags(
   expr: &str,
   case_insensitive: bool,

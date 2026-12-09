@@ -8,39 +8,38 @@ use crate::errors::EngineError;
 use crate::literals::ascii_lower_of;
 use crate::pattern::Pattern;
 
-/// The compiled plan of the engine backend.
+/// engine 后端的编译计划。
 ///
-/// Every pattern is analyzed for its required literals (OR semantics) and, when
-/// possible, a bounded neighborhood window. The group-wide literal set feeds a
-/// Teddy bit-parallel prefilter (tier 2) with a scalar Aho-Corasick reference
-/// executor (tier 3); a pattern whose required literal never occurs is never
-/// verified, and a windowable pattern is verified only inside the small window
-/// around its literal hits. The shared `regex`-based matcher supplies the exact
-/// hit set, so the engine backend is byte-identical to the per_pattern oracle.
+/// 每条模式都被分析出必需字面量（OR 语义），并在可能时分析出有界邻域
+/// 窗口。group 级字面量集喂给 Teddy 位并行预过滤（tier 2），配标量
+/// Aho-Corasick 参考执行器（tier 3）；必需字面量从不出现的模式绝不被
+/// 验证，可窗口化的模式只在其字面量命中周围的小窗口内验证。共享的
+/// `regex` 匹配器提供精确命中集，因此 engine 后端与 per_pattern oracle
+/// 逐字节一致。
 pub struct EnginePlan {
-  /// The shared per-pattern matcher (the per_pattern oracle), used for precise hit
-  /// reporting and for the non-windowed / always-on patterns.
+  /// 共享逐条匹配器（per_pattern oracle），用于精确命中上报与未窗口化
+  /// / 常驻模式。
   pub(crate) per_pattern: PerPatternPlan,
-  /// The compiled state of every pattern, in compile order.
+  /// 每条模式的编译状态，按编译顺序。
   pub(crate) patterns: Vec<Pattern>,
-  /// The de-duplicated, normalized literal set shared by the prefilter paths.
+  /// 预过滤路径共享的、已去重归一化的字面量集。
   pub(crate) literals: Vec<Vec<u8>>,
-  /// For each literal, the patterns it belongs to.
+  /// 每个字面量所属的模式。
   pub(crate) lit_to_patterns: Vec<Vec<usize>>,
-  /// Patterns verified on every scan (no usable literal).
+  /// 每次扫描都验证的模式（无可用字面量）。
   pub(crate) always_on: Vec<usize>,
-  /// The Teddy bit-parallel prefilter (tier 2, the runtime path).
+  /// Teddy 位并行预过滤（tier 2，运行路径）。
   pub(crate) teddy: crate::teddy::Teddy,
-  /// The scalar Aho-Corasick reference executor (tier 3, the fallback).
+  /// 标量 Aho-Corasick 参考执行器（tier 3，兜底）。
   pub(crate) scalar: Option<crate::aho::ScalarAc>,
-  /// Whether the group is case-insensitive (the prefilter ASCII-lower-cases).
+  /// group 是否大小写不敏感（是则预过滤做 ASCII 小写化）。
   pub(crate) case_insensitive: bool,
-  /// Whether hits report precise offsets (`false` means existence only).
+  /// 命中是否上报精确偏移（`false` 表示仅存在性）。
   pub(crate) report_location: bool,
 }
 
 impl EnginePlan {
-  /// Compiles `patterns` into an engine plan.
+  /// 把 `patterns` 编译为 engine 计划。
   pub fn compile(
     patterns: &[String],
     case_insensitive: bool,
@@ -59,11 +58,10 @@ impl EnginePlan {
     )
   }
 
-  /// Scans `data`, forwarding every hit to `handler`.
+  /// 扫描 `data`，把每条命中转发给 `handler`。
   ///
-  /// This is the runtime path (tier 2): the Teddy bit-parallel prefilter
-  /// locates the candidates, which are then verified. Returns `false` when
-  /// `handler` requested early termination.
+  /// 这是运行路径（tier 2）：Teddy 位并行预过滤定位候选，随后验证。
+  /// `handler` 请求提前终止时返回 `false`。
   pub fn scan(&self, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
     let prefilter_data = prefilter_text(self.case_insensitive, data);
     let n = self.patterns.len();
@@ -84,12 +82,11 @@ impl EnginePlan {
     self.verify_all(data, &had_hit, &min_end, &max_end, handler)
   }
 
-  /// Scans `data` through the tier-3 scalar Aho-Corasick reference path.
+  /// 通过 tier-3 标量 Aho-Corasick 参考路径扫描 `data`。
   ///
-  /// It is the fallback for a runtime whose bit-parallel path is unavailable,
-  /// and the independent reference against which the Teddy path is
-  /// cross-checked: for the same input it must forward the same hits as
-  /// [`EnginePlan::scan`]. Verification is shared with the runtime path.
+  /// 它是位并行路径不可用时的兜底，也是 Teddy 路径的独立参照：对同一
+  /// 输入必须转发与 [`EnginePlan::scan`] 相同的命中。验证与运行路径
+  /// 共享。
   pub fn scan_scalar(&self, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
     let prefilter_data = prefilter_text(self.case_insensitive, data);
     let n = self.patterns.len();
@@ -112,10 +109,10 @@ impl EnginePlan {
     self.verify_all(data, &had_hit, &min_end, &max_end, handler)
   }
 
-  /// Verifies every candidate (literal hit or always-on) in pattern order,
-  /// forwarding its hits to `handler`.
+  /// 按模式顺序验证每个候选（字面量命中或常驻），把其命中转发给
+  /// `handler`。
   ///
-  /// Returns `false` when `handler` requested early termination.
+  /// `handler` 请求提前终止时返回 `false`。
   fn verify_all(
     &self,
     data: &str,
@@ -146,12 +143,11 @@ impl EnginePlan {
     true
   }
 
-  /// Verifies one candidate pattern and forwards its hits to `handler`.
+  /// 验证一个候选模式并把其命中转发给 `handler`。
   ///
-  /// `min_end`/`max_end` are the pattern's literal hit end offsets (for a
-  /// windowable pattern). A windowable pattern is verified inside the window
-  /// covering all its hits, every other pattern over the whole input.
-  /// Returns `Err(())` when `handler` requested early termination.
+  /// `min_end`/`max_end` 是该模式字面量命中的结束偏移（针对可窗口化
+  /// 模式）。可窗口化模式在覆盖其全部命中的窗口内验证，其余模式在
+  /// 整个输入上验证。`handler` 请求提前终止时返回 `Err(())`。
   fn verify(
     &self,
     index: usize,
@@ -161,12 +157,11 @@ impl EnginePlan {
     data: &str,
     handler: &mut dyn FnMut(Hit) -> bool,
   ) -> Result<(), ()> {
-    // For a windowable pattern with hits, the union window
-    // `[min_end - head, max_end + tail]` contains every match: a window match
-    // cannot straddle an edge (its required literal end would then lie outside
-    // the window), and windowable patterns match no empty string. The shared
-    // matcher's result over that window is therefore byte-identical to its
-    // whole-input result. Non-windowable patterns verify over all of `data`.
+    // 对可窗口化且有命中的模式，并集窗口
+    // `[min_end - head, max_end + tail]` 包含每个匹配：窗口内匹配不可能
+    // 跨越边缘（否则其必需字面量终点会落在窗口外），且可窗口化模式
+    // 不匹配空串。因此共享匹配器在该窗口上的结果与其在整个输入上的
+    // 结果逐字节一致。不可窗口化模式在整个 `data` 上验证。
     let (lo, hi) = match pattern.window {
       Some(window) => match (min_end, max_end) {
         (Some(min), Some(max)) => (
@@ -180,8 +175,8 @@ impl EnginePlan {
     let window = &data[lo..hi];
     if self.report_location {
       for hit in find_hits(&self.per_pattern, index, window) {
-        // Precise mode always reports byte offsets; the `None` fallback is
-        // unreachable but kept so the offset shift stays total.
+        // 精确模式恒上报字节偏移；`None` 兜底不可达，但保留它使
+        // 偏移平移保持全函数。
         let (from, to) = match (hit.from, hit.to) {
           (Some(from), Some(to)) => (from + lo, to + lo),
           _ => (0, 0),
@@ -208,25 +203,22 @@ impl EnginePlan {
     Ok(())
   }
 
-  /// The number of patterns verified on every scan (no usable literal), for
-  /// group metadata.
+  /// 每次扫描都验证的模式数（无可用字面量），供 group 元数据。
   pub fn num_always_on(&self) -> usize {
     self.always_on.len()
   }
 
-  /// The compiled machine state in the image machine-blob form (each
-  /// pattern's normalized literals and, when windowable, its neighborhood
-  /// window).
+  /// 镜像机器 blob 形式的编译机器态（每条模式的归一化字面量，以及
+  /// 可窗口化时的邻域窗口）。
   ///
-  /// This is the opaque per-backend payload the `.rehs` image carries: it
-  /// holds no regex-matcher or prefilter state, both of which are rebuilt at
-  /// load.
+  /// 这就是 `.rehs` 镜像携带的、每个后端不透明的 payload：不含 regex
+  /// 匹配器或预过滤状态，两者都在加载时重建。
   pub fn machines(&self) -> Vec<u8> {
     crate::machine::encode(&self.patterns)
   }
 }
 
-/// Records one literal hit into the owning patterns' running bounds.
+/// 把一个字面量命中记入所属模式的运行中边界。
 fn note_hit(
   plan: &EnginePlan,
   lit_id: usize,
@@ -249,9 +241,9 @@ fn note_hit(
   }
 }
 
-/// Builds the prefilter text for `data` under the group's case flag: the
-/// ASCII-lower-cased copy for a case-insensitive group (length-preserving, so
-/// byte offsets stay valid), else `data` itself.
+/// 按 group 的大小写标志为 `data` 构建预过滤文本：大小写不敏感
+/// group 用 ASCII 小写化副本（长度保持，字节偏移仍有效），否则就是
+/// `data` 本身。
 fn prefilter_text<'a>(case_insensitive: bool, data: &'a str) -> Cow<'a, str> {
   if case_insensitive {
     Cow::Owned(ascii_lower_of(data))

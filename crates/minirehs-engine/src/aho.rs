@@ -1,21 +1,18 @@
 use aho_corasick::AhoCorasick;
 
-/// The scalar Aho-Corasick reference executor (backend tier 3).
+/// 标量 Aho-Corasick 参考执行器（后端 tier 3）。
 ///
-/// It scans the same literal set as the Teddy path (`teddy.rs`) with the
-/// `aho-corasick` automaton. It serves two roles: the portable scalar
-/// fallback, and the independent reference against which the Teddy path is
-/// cross-checked (both must report the same `(literal, start)` occurrences
-/// for the same input). It reports every overlapping occurrence, so the
-/// candidate set it feeds is never a subset of the Teddy path's.
+/// 用 `aho-corasick` 自动机扫描与 Teddy 路径（`teddy.rs`）相同的字面量
+/// 集。承担两个角色：可移植的标量兜底；以及 Teddy 路径的独立参照（两者
+/// 对同一输入必须报告相同的 `(literal, start)` 出现集）。它报告每一次
+/// 重叠出现，因此它喂出的候选集绝不比 Teddy 路径的少。
 pub(crate) struct ScalarAc {
   ac: AhoCorasick,
   count: usize,
 }
 
 impl ScalarAc {
-  /// Builds the automaton over `literals` (already de-duplicated and
-  /// normalized). Empty when there is no literal.
+  /// 在 `literals`（已去重并归一化）上构建自动机；没有字面量时为空。
   pub(crate) fn build(literals: &[Vec<u8>]) -> Option<Self> {
     if literals.is_empty() {
       return None;
@@ -25,10 +22,10 @@ impl ScalarAc {
     Some(Self { ac, count })
   }
 
-  /// Scans `data`, invoking `on_hit(lit_id, start)` once per literal
-  /// occurrence (overlapping occurrences all reported).
+  /// 扫描 `data`，每个字面量出现调用一次 `on_hit(lit_id, start)`
+  /// （重叠出现全部报告）。
   ///
-  /// `on_hit` may return `false` to stop the scan early.
+  /// `on_hit` 可返回 `false` 提前终止扫描。
   pub(crate) fn scan(&self, data: &str, mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
     for mat in self.ac.find_overlapping_iter(data) {
       if !on_hit(mat.pattern().as_usize(), mat.start()) {

@@ -1,16 +1,13 @@
 use regex_syntax::hir::{Hir, HirKind};
 
-/// The neighborhood-window width cap (bytes); a pattern whose bounded width
-/// exceeds it degrades to full-segment verification.
+/// 邻域窗口宽度上限（字节）；有界宽度超上限的模式降级为全段验证。
 pub(crate) const MAX_WINDOW_WIDTH: usize = 1 << 20;
 
-/// The one-based maximum byte width of a match of `node`, or `None` when the
-/// width is unbounded (an unbounded repetition, an alternation with an
-/// unbounded branch, or a repetition whose bound cannot be computed).
+/// `node` 的一个匹配的最大字节宽度，或宽度无界时为 `None`（无界
+/// 重复、含无界分支的交替、或上界不可计算的重叠）。
 ///
-/// The bound is deliberately conservative (every character counts at most 4
-/// bytes, the longest UTF-8 sequence), so it only over-approximates the
-/// verification window, never under-approximates it.
+/// 边界刻意保守（每个字符最多按 4 字节计，即最长 UTF-8 序列），因此
+/// 只过近似验证窗口，绝不欠近似。
 pub(crate) fn max_width(node: &Hir) -> Option<usize> {
   match node.kind() {
     HirKind::Literal(lit) => Some(lit.0.len()),
@@ -39,13 +36,12 @@ pub(crate) fn max_width(node: &Hir) -> Option<usize> {
   }
 }
 
-/// Whether `node` (anywhere in the tree) contains a zero-width assertion:
-/// text anchors (`\A`/`\z`/`^`/`$`), line anchors, or word boundaries.
+/// `node`（树的任何位置）是否含零宽断言：文本锚点（`\A`/`\z`/`^`/
+/// `$`）、行锚点或词边界。
 ///
-/// Such an assertion depends on the surrounding text, so the pattern cannot
-/// be verified inside a bounded window: at the window edges the engine
-/// misclassifies "start of substring" as a boundary/anchor, and a match whose
-/// required literal ends exactly on the edge can be missed.
+/// 这类断言依赖周边文本，因此模式不能在窗口内验证：在窗口边缘引擎
+/// 会把"子串起点"误判为边界/锚点，必需字面量恰好结束在边缘上的匹配
+/// 可能被漏掉。
 pub(crate) fn has_assertion(node: &Hir) -> bool {
   match node.kind() {
     HirKind::Look(_) => true,
@@ -57,12 +53,11 @@ pub(crate) fn has_assertion(node: &Hir) -> bool {
   }
 }
 
-/// Whether `node` can match the empty string.
+/// `node` 是否能匹配空串。
 ///
-/// Used as an explicit safety net in the window gate: a pattern that carries
-/// a required literal cannot match empty (a match would have to contain the
-/// non-empty literal), so this returns `false` for every windowed pattern;
-/// it guards the invariant should literal extraction ever change.
+/// 作为窗口门槛的显式安全网：携带必需字面量的模式不可能匹配空串
+/// （匹配必须包含那个非空字面量），因此对所有已窗口化的模式这里都
+/// 返回 `false`；万一字面量提取逻辑将来变化，它守住该不变式。
 pub(crate) fn can_match_empty(node: &Hir) -> bool {
   match node.kind() {
     HirKind::Empty | HirKind::Look(_) => true,

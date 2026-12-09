@@ -1,23 +1,23 @@
 use thiserror::Error;
 
-/// Error type of the mvs backend.
+/// mvs 后端的错误类型。
 #[derive(Debug, Error)]
 pub enum MvsError {
-  /// A pattern could not be parsed into HIR by the mvs compiler.
+  /// 某个模式无法被 mvs 编译器解析为 HIR。
   #[error("pattern {index}: {message}")]
   Parse {
-    /// Zero-based index of the failing pattern.
+    /// 失败模式的零基索引。
     index: usize,
-    /// Underlying parser message.
+    /// 底层解析器消息。
     message: String,
   },
 
-  /// A pattern could not be compiled by the shared `regex` matcher.
+  /// 某个模式无法被共享的 `regex` 匹配器编译。
   #[error("pattern {index}: failed to compile regex: {message}")]
   Regex {
-    /// Zero-based index of the failing pattern.
+    /// 失败模式的零基索引。
     index: usize,
-    /// Underlying regex compiler message.
+    /// 底层 regex 编译器消息。
     message: String,
   },
 }

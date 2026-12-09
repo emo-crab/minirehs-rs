@@ -1,29 +1,29 @@
 use thiserror::Error;
 
-/// Error type of the per_pattern backend.
+/// per_pattern 后端的错误类型。
 #[derive(Debug, Error)]
 pub enum PerPatternError {
-  /// A pattern failed to compile by the `regex` crate.
+  /// 某个模式被 `regex` crate 编译失败。
   ///
-  /// `index` is the position of the pattern within the compile input.
+  /// `index` 是该模式在编译输入中的位置。
   #[error("pattern {index}: failed to compile regex: {message}")]
   Compile {
-    /// Zero-based index of the failing pattern.
+    /// 失败模式的零基索引。
     index: usize,
-    /// Underlying compiler message.
+    /// 底层编译器消息。
     message: String,
   },
 }
 
 impl PerPatternError {
-  /// The zero-based index of the failing pattern.
+  /// 失败模式的零基索引。
   pub fn pattern_index(&self) -> usize {
     match self {
       Self::Compile { index, .. } => *index,
     }
   }
 
-  /// The underlying compiler message.
+  /// 底层编译器消息。
   pub fn message(&self) -> &str {
     match self {
       Self::Compile { message, .. } => message,

@@ -1,4 +1,4 @@
-//! Integration tests of the public API (per_pattern backend).
+//! 公共 API 的集成测试（per_pattern 后端）。
 
 use minirehs::{Backend, Error, Group, Options, match_any};
 
@@ -114,13 +114,13 @@ fn build_errors() {
   let err = Group::build(["", "ok"], Options::new()).unwrap_err();
   assert!(matches!(err, Error::EmptyExpression { index: 0 }));
 
-  // The default backend is mvs; its compile error carries the pattern index.
+  // 默认后端是 mvs；其编译错误携带模式序号。
   let err = Group::build(["ok", "["], Options::new()).unwrap_err();
   match &err {
     Error::Mvs(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
     other => panic!("expected an mvs compile error, got {other:?}"),
   }
-  // The per_pattern backend reports its own compile-error shape.
+  // per_pattern 后端报告自己的编译错误形态。
   let err = Group::build(
     ["ok", "["],
     Options::new().with_backend(Backend::PerPattern),
@@ -130,7 +130,7 @@ fn build_errors() {
     Error::Backend(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
     other => panic!("expected a per_pattern compile error, got {other:?}"),
   }
-  // The engine backend compiles a valid pattern (it is shipped).
+  // engine 后端能编译有效模式（已随库发布）。
   let group = Group::build(["ok"], Options::new().with_backend(Backend::Engine)).unwrap();
   assert_eq!(group.count("xxokyy"), 1);
   assert_eq!(group.matched_patterns("xxokyy"), ["ok"]);
@@ -212,22 +212,22 @@ fn pattern_info_consistent_with_group_options() {
   assert!(!i.dot_all);
 }
 
-// Known M1 limitation, pinned by test: the Go oracle (`re.FindAllIndex([]byte)`)
-// treats \w/\d/\s/\b as ASCII, while the Rust `regex` string engine treats them
-// as Unicode classes. They agree on pure-ASCII input and on `.`/ranges/literals/
-// case-folding; they diverge only on non-ASCII \w/\d/\s/\b membership.
+// M1 已知限制，由测试钉住：Go oracle（`re.FindAllIndex([]byte)`）
+// 把 \w/\d/\s/\b 当 ASCII 处理，而 Rust `regex` 字符串引擎把它们当
+// Unicode 字符类。纯 ASCII 输入上、以及 `.`/区间/字面量/大小写折叠
+// 上两者一致；仅在非 ASCII 的 \w/\d/\s/\b 成员归属上分叉。
 #[test]
 fn document_unicode_class_divergence() {
   let g = info(&["\\w+"], Options::new());
   let data = "caf\u{00e9} abc";
   let hits = g.find(data);
-  // Rust unicode \w matches the whole "café" run; Go ascii \w would match only "caf".
+  // Rust unicode \w 匹配整个 "café"；Go ascii \w 只会匹配 "caf"。
   assert_eq!(
     hits.iter().map(|m| (m.from, m.to)).collect::<Vec<_>>(),
     vec![(Some(0), Some(5)), (Some(6), Some(9))],
     "unicode \\w: café(5 bytes) then abc"
   );
-  // On pure-ASCII input the two engines agree exactly.
+  // 纯 ASCII 输入上两个引擎完全一致。
   let ascii = g.find("caf abc");
   assert_eq!(
     ascii.iter().map(|m| (m.from, m.to)).collect::<Vec<_>>(),

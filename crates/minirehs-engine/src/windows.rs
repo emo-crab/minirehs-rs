@@ -2,27 +2,22 @@ use regex_syntax::hir::{Class, Hir, HirKind};
 
 use crate::width::{MAX_WINDOW_WIDTH, can_match_empty, has_assertion, max_width};
 
-/// The neighborhood-window bounds of one pattern: `head` is the maximum
-/// number of bytes a match start can sit to the left of a required-literal
-/// end, and `tail` the maximum a match end can sit to its right.
+/// 一条模式的邻域窗口边界：`head` 是匹配起点最多可位于必需字面量
+/// 终点左侧的字节数，`tail` 是匹配终点最多可位于其右侧的字节数。
 ///
-/// Both are conservative over-approximations, so verifying inside the window
-/// never misses a match (no false negatives).
+/// 两者都是保守的过近似，因此窗口内验证绝不漏匹配（无漏报）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LitWindow {
   pub head: usize,
   pub tail: usize,
 }
 
-/// Computes the neighborhood-window bounds for `hir`, or `None` when the
-/// pattern cannot be safely windowed.
+/// 计算 `hir` 的邻域窗口边界；模式不能安全窗口化时返回 `None`。
 ///
-/// A pattern is windowable when it is bounded-width, has no zero-width
-/// assertion (which would misbehave at the window edges) and cannot match
-/// the empty string. The bounds are the maximum over every literal-like node
-/// (a superset of the required literals, so conservative): for a literal at
-/// the end of a match `e`, every match containing it lies in `[e - head,
-/// e + tail]`.
+/// 模式可窗口化的条件是：宽度有界、无零宽断言（在窗口边缘会
+/// 出错）、不能匹配空串。边界取所有字面量类节点（必需字面量的超集，
+/// 因此保守）的最大值：对结束于 `e` 的字面量，包含它的任何匹配都落在
+/// `[e - head, e + tail]` 内。
 pub(crate) fn compute_window(hir: &Hir) -> Option<LitWindow> {
   if has_assertion(hir) || can_match_empty(hir) {
     return None;
@@ -48,7 +43,7 @@ pub(crate) fn compute_window(hir: &Hir) -> Option<LitWindow> {
   })
 }
 
-/// The accumulator of literal-like node bounds found during the walk.
+/// 遍历过程中收集到的字面量类节点边界累加器。
 #[derive(Clone, Copy)]
 struct WindowAcc {
   head: usize,
@@ -58,9 +53,9 @@ struct WindowAcc {
   seen: bool,
 }
 
-/// Walks the HIR, threading the inherited context widths: `pre`/`pre_bounded`
-/// is the maximum width (and boundedness) from the match start to this node's
-/// start, and `suf`/`suf_bounded` the mirror toward the match end.
+/// 遍历 HIR，传递继承的上下文宽度：`pre`/`pre_bounded` 是从匹配
+/// 起点到本节点起点的最大宽度（及是否有界），`suf`/`suf_bounded` 是朝
+/// 匹配终点方向的镜像。
 fn walk(
   node: &Hir,
   pre: usize,
@@ -98,19 +93,19 @@ fn walk(
     HirKind::Alternation(subs) => {
       let mut acc = acc;
       for sub in subs {
-        // A match takes exactly one branch; the outer context is shared.
+        // 匹配恰好走一个分支；外层上下文是共享的。
         acc = walk(sub, pre, pre_bounded, suf, suf_bounded, acc);
       }
       acc
     }
-    // A repetition (star/plus/bounded) wraps its sub any number of times, so
-    // the context on both sides of a nested literal is unbounded.
+    // 重复（星号/加号/有界）把子式包裹任意多次，因此嵌套字面量两侧
+    // 的上下文都是无界的。
     HirKind::Repetition(rep) => walk(&rep.sub, pre, false, suf, false, acc),
     _ => acc,
   }
 }
 
-/// Records one literal-like node's bounds into the accumulator.
+/// 把一个字面量类节点的边界记入累加器。
 fn record(
   len: usize,
   pre: usize,
@@ -133,7 +128,7 @@ fn record(
   acc
 }
 
-/// The maximum byte width of `subs` and whether it is bounded.
+/// `subs` 的最大字节宽度及其是否有界。
 fn sum_width(subs: &[Hir]) -> (usize, bool) {
   let mut total = 0usize;
   for sub in subs {
@@ -145,7 +140,7 @@ fn sum_width(subs: &[Hir]) -> (usize, bool) {
   (total, true)
 }
 
-/// The byte length of a class that matches exactly one code point.
+/// 恰匹配单个码点的字符类的字节长度。
 fn single_class_len(class: &Class) -> Option<usize> {
   let unicode = match class {
     Class::Unicode(c) => c,

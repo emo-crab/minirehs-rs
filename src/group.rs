@@ -8,28 +8,26 @@ use crate::info::GroupInfo;
 use crate::options::Options;
 use crate::pattern_info::PatternInfo;
 
-/// A set of regular expressions compiled once and scanned together.
+/// 一次编译、一起扫描的正则集合。
 ///
-/// The group is the Rust counterpart of the Go upstream `BuildGroup` product:
-/// hundreds or thousands of patterns are unified into an immutable database,
-/// and one input is scanned once to report which patterns hit. The group is
-/// immutable after build and safe to share across threads.
+/// group 是 Go 上游 `BuildGroup` 产物的 Rust 对应物：成百上千条模式
+/// 统一为不可变数据库，一条输入扫描一次，报告哪些模式命中。group
+/// 构建后不可变，可安全跨线程共享。
 #[derive(Clone)]
 pub struct Group {
   patterns: Vec<String>,
   pattern_infos: Vec<PatternInfo>,
   options: Options,
-  /// Patterns verified on every scan (no usable literal); `num_always_on`.
+  /// 每次扫描都需验证的模式数（无可用字面量）；`num_always_on`。
   always_on: usize,
   plan: Arc<dyn ScanPlan>,
 }
 
 impl Group {
-  /// Compiles `patterns` into a reusable group.
+  /// 把 `patterns` 编译为可复用的 group。
   ///
-  /// Fails with [`Error::EmptyPatterns`](crate::Error) when no pattern is
-  /// given and with a backend compile error (carrying the zero-based index)
-  /// for the first pattern the selected backend cannot compile.
+  /// 未给模式时失败于 [`Error::EmptyPatterns`](crate::Error)；选中的后端
+  /// 无法编译第一条模式时失败于后端编译错误（携带零基索引）。
   pub fn build(
     patterns: impl IntoIterator<Item = impl AsRef<str>>,
     options: Options,
@@ -48,8 +46,8 @@ impl Group {
     })
   }
 
-  /// Reassembles a group from already-compiled parts (used by the image load
-  /// path, which skips re-running the backend compiler).
+  /// 从已编译的各部件重组 group（镜像加载路径使用，跳过重新运行后端
+  /// 编译器）。
   pub(crate) fn from_parts(
     patterns: Vec<String>,
     options: Options,
@@ -66,22 +64,21 @@ impl Group {
     }
   }
 
-  /// The group's compile options (effective, as supplied at build).
+  /// group 的编译选项（生效值，即构建时传入的）。
   pub(crate) fn options(&self) -> &Options {
     &self.options
   }
 
-  /// The group's compiled scan plan.
+  /// group 已编译的扫描计划。
   pub(crate) fn plan(&self) -> &Arc<dyn ScanPlan> {
     &self.plan
   }
 
-  /// Exports this group's compiled state into a `.rehs` image.
+  /// 把本 group 的编译状态导出为 `.rehs` 镜像。
   ///
-  /// The image carries the backend's machine state (each pattern's NFA,
-  /// required literals and anchoring for `mvs`; literals and windows for
-  /// `engine`) plus the expressions verbatim. The per_pattern backend has no
-  /// machine to export and fails with [`Error::ImageUnsupported`](crate::Error).
+  /// 镜像携带后端的机器态（`mvs` 为每条模式的 NFA、必需字面量与锚定；
+  /// `engine` 为字面量与窗口）以及逐字保留的表达式。per_pattern 后端
+  /// 没有可导出的机器态，失败于 [`Error::ImageUnsupported`](crate::Error)。
   pub fn marshal_image(&self) -> crate::Result<Vec<u8>> {
     let options = self.options();
     let machines = self
@@ -100,19 +97,18 @@ impl Group {
     crate::image::encode(&header, &machines, self.patterns())
   }
 
-  /// Loads a `.rehs` image into a group, skipping the pure-Rust analysis.
+  /// 把 `.rehs` 镜像加载为 group，跳过纯 Rust 分析。
   ///
-  /// A corrupt or incompatible image is an explicit
-  /// [`Error`](crate::Error) (`ImageCorrupt` / `ImageIncompatible`), never a
-  /// panic. The shared regex matcher is rebuilt on load.
+  /// 损坏或不兼容的镜像是显式 [`Error`](crate::Error)（`ImageCorrupt` /
+  /// `ImageIncompatible`），绝不 panic。共享 regex 匹配器在加载时重建。
   pub fn load_image(data: &[u8]) -> crate::Result<Self> {
     let (header, patterns, machines) = crate::image::decode(data)?;
     let options = header.options();
     if patterns.is_empty() {
       return Err(crate::Error::EmptyPatterns);
     }
-    // The recorded identity must match the decoded expressions and options;
-    // otherwise the machine blob does not correspond to this input.
+    // 记录的 identity 必须与解码出的表达式和选项一致；否则机器 blob
+    // 与本次输入不对应。
     if crate::image::format::identity_of(&patterns, &options) != header.identity {
       return Err(crate::Error::ImageCorrupt {
         reason: "identity mismatch: image does not correspond to its expressions and options"
@@ -140,14 +136,12 @@ impl Group {
     ))
   }
 
-  /// Loads a group from a disk cache, compiling and writing the cache on a
-  /// miss.
+  /// 从磁盘缓存加载 group；未命中时编译并写入缓存。
   ///
-  /// The cache file is keyed by the compile identity, so a change to any
-  /// expression, the pattern order, or any effective option misses. A corrupt
-  /// or incompatible cache file falls back to a recompile (and is replaced);
-  /// the returned group is identical to a fresh build. See `IMAGE_FORMAT.md`
-  /// for the file layout and atomicity guarantees.
+  /// 缓存文件以编译 identity 为键：任何表达式、模式顺序或任何生效选项
+  /// 变化都会未命中。损坏或不兼容的缓存文件回退为重新编译（并替换该
+  /// 文件）；返回的 group 与全新构建完全一致。文件布局与原子性保证见
+  /// `IMAGE_FORMAT.md`。
   pub fn load_or_compile(
     cache_dir: &std::path::Path,
     patterns: impl IntoIterator<Item = impl AsRef<str>>,
@@ -159,8 +153,8 @@ impl Group {
       .collect();
     let identity = crate::image::format::identity_of(&patterns, &options);
     if let Some(bytes) = crate::image::cache::read(cache_dir, identity)? {
-      // A present-but-unloadable cache entry was removed by `cache::read`;
-      // fall through to recompile.
+      // 存在但无法加载的缓存条目已被 `cache::read` 删除；
+      // 落到重新编译。
       if let Ok(group) = Self::load_image(&bytes) {
         return Ok(group);
       }
@@ -171,13 +165,13 @@ impl Group {
     Ok(group)
   }
 
-  /// Whether any pattern hits in `data` (existence; stops at the first hit).
+  /// 是否有任何模式在 `data` 中命中（存在性；首个命中即停）。
   pub fn match_any(&self, data: &str) -> bool {
-    // The scan reports `false` when the handler stops, i.e. on the first hit.
+    // 扫描在 handler 停止（即首个命中）时报告 `false`。
     !self.plan.scan(data, &mut |_| false)
   }
 
-  /// All hits of `data`, in pattern order then ascending offset order.
+  /// `data` 的全部命中，按模式顺序、再按偏移升序。
   pub fn find(&self, data: &str) -> Vec<Match> {
     let mut out = Vec::new();
     self.plan.scan(data, &mut |m| {
@@ -187,12 +181,12 @@ impl Group {
     out
   }
 
-  /// Indices of the patterns that hit, deduplicated in first-hit order.
+  /// 命中模式的索引，按首次命中顺序去重。
   pub fn matched_indexes(&self, data: &str) -> Vec<usize> {
     dedup_indexes(&self.find(data))
   }
 
-  /// Expressions of the patterns that hit, deduplicated in first-hit order.
+  /// 命中模式的表达式，按首次命中顺序去重。
   pub fn matched_patterns(&self, data: &str) -> Vec<&str> {
     self
       .matched_indexes(data)
@@ -201,44 +195,44 @@ impl Group {
       .collect()
   }
 
-  /// Total number of hits, counting every hit of every pattern.
+  /// 命中总数，统计每条模式的每一条命中。
   pub fn count(&self, data: &str) -> usize {
     self.find(data).len()
   }
 
-  /// Streams hits of `data` into `handler`.
+  /// 把 `data` 的命中流式交给 `handler`。
   ///
-  /// The scan stops as soon as `handler` returns `false`.
+  /// `handler` 返回 `false` 时扫描立即停止。
   pub fn scan(&self, data: &str, mut handler: impl FnMut(&Match) -> bool) {
     self.plan.scan(data, &mut |m| handler(&m));
   }
 
-  /// All compiled pattern expressions, in compile order.
+  /// 全部已编译模式表达式，按编译顺序。
   pub fn patterns(&self) -> &[String] {
     &self.patterns
   }
 
-  /// Compile-time information for every pattern, in compile order.
+  /// 每条模式的编译期信息，按编译顺序。
   pub fn patterns_info(&self) -> &[PatternInfo] {
     &self.pattern_infos
   }
 
-  /// Compile-time information for the pattern at zero-based `index`.
+  /// 零基 `index` 处模式的编译期信息。
   pub fn pattern_info(&self, index: usize) -> &PatternInfo {
     &self.pattern_infos[index]
   }
 
-  /// The number of patterns in this group.
+  /// 本 group 的模式数量。
   pub fn len(&self) -> usize {
     self.patterns.len()
   }
 
-  /// Whether this group holds no pattern.
+  /// 本 group 是否不含任何模式。
   pub fn is_empty(&self) -> bool {
     self.patterns.is_empty()
   }
 
-  /// Compile-time metadata of this group.
+  /// 本 group 的编译期元数据。
   pub fn info(&self) -> GroupInfo {
     GroupInfo {
       backend: self.options.backend(),
@@ -257,7 +251,7 @@ impl std::fmt::Debug for Group {
   }
 }
 
-/// The deduplicated hit-pattern indices of `hits`, in first-hit order.
+/// `hits` 去重后的命中模式索引，按首次命中顺序。
 fn dedup_indexes(hits: &[Match]) -> Vec<usize> {
   let mut out = Vec::new();
   for m in hits {

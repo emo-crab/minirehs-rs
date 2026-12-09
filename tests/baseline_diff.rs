@@ -1,20 +1,17 @@
-//! Differential test: the per-pattern regex baseline (one precompiled
-//! `regex::Regex` per rule, no prefiltering) must report a hit set
-//! byte-for-byte identical to the per_pattern backend over the same rule set and
-//! input.
+//! 差分测试：逐条 regex 基线（每条规则一个预编译的 `regex::Regex`，
+//! 无预过滤）在相同规则集与输入上必须报告与 per_pattern 后端逐字节
+//! 一致的命中集。
 //!
-//! This is the M5 acceptance criterion for `benches/per_pattern_baseline.rs`
-//! — the bench measures the baseline against the batch paths, and this test
-//! pins the baseline's correctness contract against the internal oracle. The
-//! baseline is rebuilt here (same definition as the bench: existence measure
-//! = one `is_match` per rule; precise measure = the Go `regexp`
-//! non-overlapping all-matches loop per rule), over the committed WAF_83 rule
-//! set and a mixed payload.
+//! 这是 `benches/per_pattern_baseline.rs` 的 M5 验收标准——bench 度量
+//! 基线相对批量路径的耗时，本测试则对照内部 oracle 钉住基线本身的
+//! 正确性契约。基线在此重建（定义与 bench 相同：存在性度量 =
+//! 每条规则一次 `is_match`；精确度量 = 每条规则的 Go `regexp` 式非
+//! 重叠全匹配循环），作用于已提交的 WAF_83 规则集与一个混合 payload。
 
 use minirehs::{Backend, Group, Options};
 
-/// The 83-rule WAF-style set from `benches/compile_store.rs`, shared verbatim
-/// with `benches/per_pattern_baseline.rs`.
+/// 来自 `benches/compile_store.rs` 的 83 条 WAF 风格规则集，
+/// 与 `benches/per_pattern_baseline.rs` 共用同一份（逐字一致）。
 const WAF_83: &[&str] = &[
   "admin",
   "token=\\w+",
@@ -101,13 +98,13 @@ const WAF_83: &[&str] = &[
   "Accept: ",
 ];
 
-/// The M1 payload line from `benches/throughput.rs`.
+/// 来自 `benches/throughput.rs` 的 M1 payload 行。
 const LINE: &str =
   "user admin sees token=abc123 and Password=hunter2 AKIA0123456789ABCDEF the Secret is here";
 
-/// A mixed payload: the repeated WAF line plus WAF attack shapes that only a
-/// few rules hit (and most rules do not), so both "many rules hit" and "most
-/// rules miss" are exercised.
+/// 混合 payload：重复的 WAF 行加若干只有少数规则命中（大多数规则
+/// 不命中）的 WAF 攻击形态，同时覆盖"多数规则命中"与"多数规则
+/// 未命中"两类情形。
 fn build_payload() -> String {
   let mut payload = String::new();
   for i in 0..4000 {
@@ -125,14 +122,14 @@ fn build_payload() -> String {
   payload
 }
 
-/// The baseline's existence measure: one `is_match` per rule (same as the
-/// bench's `PerPattern::scan_existence`).
+/// 基线的存在性度量：每条规则一次 `is_match`（同 bench 的
+/// `PerPattern::scan_existence`）。
 fn baseline_existence(re: &regex::Regex, data: &str) -> bool {
   re.is_match(data)
 }
 
-/// The baseline's precise measure: the Go `regexp` non-overlapping
-/// all-matches loop (same as the bench's `PerPattern::scan_find`).
+/// 基线的精确度量：Go `regexp` 式非重叠全匹配循环（同 bench 的
+/// `PerPattern::scan_find`）。
 fn baseline_find_all(re: &regex::Regex, data: &str) -> Vec<(usize, usize)> {
   let mut out = Vec::new();
   let mut pos = 0usize;

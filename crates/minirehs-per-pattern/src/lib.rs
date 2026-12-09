@@ -1,12 +1,10 @@
-//! per_pattern backend of minirehs: per-pattern matching with the `regex` crate.
+//! minirehs 的 per_pattern 后端：用 `regex` crate 逐条匹配。
 //!
-//! Every compiled pattern is scanned fully over the whole input with no
-//! prefiltering; the name describes that behavior (the Go upstream's Tier 4
-//! per-pattern matching backend — this backend is the Rust `Backend::PerPattern`
-//! and corresponds to the Go upstream's `stdlibBackend`).
+//! 每条已编译模式都在整个输入上全量扫描，无预过滤；名字即描述该行为
+//! （Go 上游的 Tier 4 逐条匹配后端——本后端是 Rust 的 `Backend::PerPattern`，
+//! 对应 Go 上游的 `stdlibBackend`）。
 //!
-//! It serves as the correctness fallback, the differential-test oracle and
-//! the performance baseline for the prefiltering backends.
+//! 承担预过滤后端的正确性兜底、差分测试 oracle 与性能基线三个角色。
 
 mod errors;
 mod io;

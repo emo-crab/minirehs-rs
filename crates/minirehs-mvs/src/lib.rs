@@ -1,21 +1,17 @@
-//! mvs backend of minirehs: Glushkov bit-parallel NFA with a literal
-//! prefilter.
+//! minirehs 的 mvs 后端：Glushkov 位并行 NFA + 字面量预过滤。
 //!
-//! Every pattern is compiled into a rune-level Glushkov (position)
-//! automaton in bit-parallel form. Required literals feed a group-wide
-//! Aho-Corasick prefilter, so a pattern is only verified where its literal
-//! actually occurs (or, when it has no usable literal, on every scan).
+//! 每条模式编译为 rune 级 Glushkov（位置）自动机的位并行形式。必需
+//! 字面量喂给 group 级 Aho-Corasick 预过滤，因此模式只在其字面量
+//! 实际出现的位置被验证（没有可用字面量的模式则每次扫描都验证）。
 //!
-//! Two reporting modes mirror the Go upstream:
-//! - existence-only: the NFA decides existence with pure bit-parallel
-//!   arithmetic and reports a sentinel hit (`from`/`to` `None`);
-//! - precise offsets: the hit spans come from the shared `regex`-based
-//!   matcher, so the hit set is byte-for-byte identical to the per_pattern
-//!   oracle by construction.
+//! 两种上报模式与 Go 上游对应：
+//! - 仅存在性：NFA 以纯位并行运算判定存在性，报告哨兵命中
+//!   （`from`/`to` 为 `None`）；
+//! - 精确偏移：命中区间来自共享的 `regex` 匹配器，因此命中集合与
+//!   per_pattern oracle 构造上逐字节一致。
 //!
-//! Patterns the lean NFA cannot express (word boundaries, non-top-level
-//! assertions, huge expansions) degrade to the shared per-pattern matcher
-//! and remain always-on; this never changes which patterns hit.
+//! 精简 NFA 无法表达的模式（词边界、非顶层断言、超大展开）降级到
+//! 共享逐条匹配器并变为常驻；这绝不改变哪些模式命中。
 
 mod errors;
 mod exists;

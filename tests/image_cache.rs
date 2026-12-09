@@ -1,5 +1,5 @@
-//! M4: disk cache — `Group::load_or_compile` skips the recompile on a hit,
-//! falls back to recompiling on a corrupt entry, and misses on input change.
+//! M4：磁盘缓存——`Group::load_or_compile` 命中时跳过重编译，
+//! 条目损坏时回退重编译，输入变化时未命中。
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -37,15 +37,14 @@ fn cache_hit_reuses_compilation() {
     "exactly one cache entry, got {entries_first:?}"
   );
 
-  // The second load must be a cache hit (no recompile): it must be faster and
-  // produce an identical group. The timing assertion is kept loose (no CI
-  // flakiness); the correctness assertion is the real contract.
+  // 第二次加载必须是缓存命中（不重编译）：更快且产出相同的 group。
+  // 耗时断言刻意放宽松（避免 CI 抖动）；正确性断言才是真契约。
   let t = Instant::now();
   let second = Group::load_or_compile(&dir, &patterns, options).expect("second");
   let hit_elapsed = t.elapsed();
   let fresh = Group::build(&patterns, Options::new().with_backend(Backend::Mvs)).expect("fresh");
   let fresh_elapsed = Instant::now().elapsed();
-  let _ = (hit_elapsed, fresh_elapsed); // recorded for the performance doc
+  let _ = (hit_elapsed, fresh_elapsed); // 耗时仅记录，供性能文档引用
   assert_eq!(second.patterns(), first.patterns());
   assert_eq!(
     second.find(data),
@@ -63,25 +62,24 @@ fn corrupt_cache_entry_falls_back_to_recompile() {
   let options = Options::new().with_backend(Backend::Mvs);
   let first = Group::load_or_compile(&dir, &patterns, options.clone()).expect("first");
   let data = "admin token=x";
-  // Damage the single cache entry.
+  // 损坏唯一的缓存条目。
   let file = std::fs::read_dir(&dir)
     .expect("read dir")
     .map(|e| e.expect("entry").path())
     .find(|p| p.extension().is_some_and(|e| e == "rehs"))
     .expect("cache file");
   let mut bytes = std::fs::read(&file).expect("read cache");
-  bytes.push(0xff); // break the length / CRC
+  bytes.push(0xff); // 破坏长度 / CRC
   std::fs::write(&file, &bytes).expect("write corrupt cache");
 
-  // The load must not error: it recompiles, replaces the entry, and the group
-  // is identical to the first.
+  // 加载不得报错：它应重编译、替换条目，且 group 与第一次相同。
   let second = Group::load_or_compile(&dir, &patterns, options).expect("second must not fail");
   assert_eq!(
     second.find(data),
     first.find(data),
     "fallback group must match the original"
   );
-  // The replaced entry must now load cleanly.
+  // 替换后的条目现在必须能干净加载。
   let bytes = std::fs::read(&file).expect("re-read cache");
   let loaded = Group::load_image(&bytes).expect("replaced cache must load");
   assert_eq!(loaded.find(data), first.find(data));
@@ -117,8 +115,8 @@ fn changed_input_misses_cache() {
 
 #[test]
 fn io_error_is_reported_not_panic() {
-  // A non-writable cache directory (a file instead of a dir) must surface as
-  // an ImageIo error, not a panic.
+  // 不可写的缓存目录（放一个文件而不是目录）必须表现为
+  // ImageIo 错误，而不是 panic。
   let file = std::env::temp_dir().join(format!("minirehs_cache_test_file_{}", std::process::id()));
   std::fs::write(&file, b"x").expect("seed file");
   let patterns = vec!["admin".to_string()];

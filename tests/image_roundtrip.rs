@@ -1,6 +1,5 @@
-//! M4 acceptance: MarshalImage -> LoadImage round-trip must be byte-identical
-//! to a fresh build (same hit set, same metadata) for the image-capable
-//! backends, in both reporting modes.
+//! M4 验收：对支持镜像的后端，两种上报模式下 MarshalImage -> LoadImage
+//! 往返后的结果必须与全新构建逐字节一致（同命中集、同元数据）。
 
 use minirehs::{Backend, Group, Options};
 
@@ -27,7 +26,7 @@ fn roundtrip(backend: Backend, patterns: &[&str], flags: (bool, bool, bool, bool
   assert_eq!(loaded.info().num_patterns, original.info().num_patterns);
   assert_eq!(loaded.info().num_always_on, original.info().num_always_on);
   compare(&original, &loaded, data);
-  // Round-trip the loaded group again (idempotent re-export).
+  // 对加载出的 group 再往返一次（幂等的再导出）。
   let image2 = loaded.marshal_image().expect("re-marshal");
   let loaded2 = Group::load_image(&image2).expect("re-load");
   compare(&original, &loaded2, data);

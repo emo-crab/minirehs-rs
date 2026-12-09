@@ -1,9 +1,9 @@
-//! Internal differential tests for the engine backend:
-//! - the Teddy path and the scalar Aho-Corasick path must report the same
-//!   `(literal, start)` occurrence set (cross-path differential);
-//! - the engine plan must report the same hits as the per_pattern oracle for a
-//!   range of windowed, non-windowed, case-insensitive, multiline and
-//!   anchored patterns, in both precise-offset and existence-only modes.
+//! engine 后端的内部差分测试：
+//! - Teddy 路径与标量 Aho-Corasick 路径必须报告相同的 `(literal,
+//!   start)` 出现集（跨路径差分）；
+//! - engine 计划对一系列窗口化、未窗口化、大小写不敏感、multiline、
+//!   锚定模式，在精确偏移与仅存在性两种模式下，必须报告与 per_pattern
+//!   oracle 相同的命中。
 
 use std::collections::BTreeSet;
 
@@ -47,8 +47,8 @@ fn scalar_hits(ac: &ScalarAc, data: &str) -> BTreeSet<(usize, usize)> {
   out
 }
 
-/// The Teddy and scalar AC paths must report identical occurrence sets, and
-/// both must be exact (equal to the ground-truth occurrences).
+/// Teddy 路径与标量 AC 路径必须报告相同的出现集，且两者都必须
+/// 精确（等于真值出现集）。
 #[test]
 fn teddy_matches_scalar_ac_and_truth() {
   let sets: &[&[&[u8]]] = &[
@@ -83,7 +83,7 @@ fn teddy_matches_scalar_ac_and_truth() {
   }
 }
 
-/// One oracle-differential case: patterns, data and the group flags.
+/// 一个 oracle 差分用例：模式、数据与 group 标志。
 #[derive(Debug)]
 struct OCase {
   patterns: &'static [&'static str],
@@ -94,7 +94,7 @@ struct OCase {
   exist: bool,
 }
 
-/// The engine plan must be byte-identical to the per_pattern oracle.
+/// engine 计划必须与 per_pattern oracle 逐字节一致。
 #[test]
 fn engine_matches_per_pattern_oracle() {
   let cases = [
@@ -186,8 +186,8 @@ fn engine_matches_per_pattern_oracle() {
   }
 }
 
-/// A windowable pattern with a literal at the very edge of the input must
-/// still be verified correctly (window clamped to `[0, n]`).
+/// 字面量紧贴输入边缘的可窗口化模式仍必须被正确验证（窗口夹紧到
+/// `[0, n]`）。
 #[test]
 fn window_clamped_at_edges() {
   let owned = vec!["a[0-9]{1,3}b".to_string()];
@@ -207,9 +207,8 @@ fn window_clamped_at_edges() {
   }
 }
 
-/// The Teddy (tier 2) and scalar Aho-Corasick (tier 3) plan paths must forward
-/// the identical hit set for the same patterns and input (the cross-path
-/// differential acceptance).
+/// Teddy（tier 2）与标量 Aho-Corasick（tier 3）计划路径对相同模式
+/// 与输入必须转发相同的命中集（跨路径差分验收）。
 #[test]
 fn teddy_path_matches_scalar_path_at_plan_level() {
   let patterns = [

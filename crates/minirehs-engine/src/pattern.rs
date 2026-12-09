@@ -6,32 +6,27 @@ use crate::literals::required_literals;
 use crate::windows::LitWindow;
 use crate::windows::compute_window;
 
-/// The compile-time state of one pattern inside the engine plan.
+/// engine 计划中一条模式的编译期状态。
 ///
-/// `literals` are the required literals (OR semantics), normalized (ASCII
-/// lower-cased for a case-insensitive group) and de-duplicated within the
-/// pattern; they feed the group-wide prefilter. `window` is `Some` only for a
-/// pattern that can be verified inside a bounded neighborhood window (never
-/// case-insensitive, bounded-width, no zero-width assertion, cannot match
-/// empty); otherwise it is `None` and the pattern is verified over the whole
-/// input. A pattern whose `literals` is empty is always-on and is verified on
-/// every scan.
+/// `literals` 是必需字面量（OR 语义），已归一化（大小写不敏感 group
+/// 做 ASCII 小写化）并在模式内去重；它们喂给 group 级预过滤。`window`
+/// 只在模式可在有界邻域窗口内验证时为 `Some`（绝不大小写不敏感、
+/// 宽度有界、无零宽断言、不能匹配空串）；否则为 `None`，模式在整个
+/// 输入上验证。`literals` 为空的模式是常驻模式，每次扫描都验证。
 pub(crate) struct Pattern {
-  /// The required literals (OR semantics), normalized.
+  /// 必需字面量（OR 语义），已归一化。
   pub(crate) literals: Vec<Vec<u8>>,
-  /// The neighborhood-window bounds, when the pattern is windowable.
+  /// 邻域窗口边界（模式可窗口化时）。
   pub(crate) window: Option<LitWindow>,
 }
 
 impl Pattern {
-  /// Builds the compile-time state of one pattern.
+  /// 构建一条模式的编译期状态。
   ///
-  /// A single exact (never case-folded) HIR parse drives every analysis:
-  /// literal extraction, width and window. Case-insensitive groups keep the
-  /// exact parse for literals (ASCII-lower-cased afterwards) but never
-  /// window: folding can change the matched byte width (e.g. a non-ASCII
-  /// rune folding to a longer form), so such patterns verify over the whole
-  /// input instead.
+  /// 单次精确（绝不折叠）的 HIR 解析驱动全部分析：字面量提取、宽度与
+  /// 窗口。大小写不敏感 group 的字面量保留精确解析（随后 ASCII 小写化），
+  /// 但绝不窗口化：折叠可能改变匹配的字节宽度（如非 ASCII rune 折叠成
+  /// 更长的形式），因此这类模式改为在整个输入上验证。
   pub(crate) fn compile(
     expression: &str,
     case_insensitive: bool,
@@ -56,8 +51,8 @@ impl Pattern {
   }
 }
 
-/// Parses `expression` into HIR under the given group flags (case-folding
-/// disabled, so the tree is the exact form used for literal extraction).
+/// 在给定 group 标志下把 `expression` 解析为 HIR（禁用大小写折叠，
+/// 因此该树是用于字面量提取的精确形式）。
 fn parse(
   expression: &str,
   case_insensitive: bool,

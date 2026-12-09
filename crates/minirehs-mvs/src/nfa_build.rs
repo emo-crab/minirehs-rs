@@ -1,18 +1,16 @@
 use regex_syntax::hir::Repetition;
 use regex_syntax::hir::{Class, Hir, HirKind};
 
-/// The Glushkov construction over a HIR tree.
+/// HIR 树上的 Glushkov 构造。
 ///
-/// `visit` returns `(nullable, first positions, tail positions)` for the node
-/// it is called on, allocating one position per consuming leaf (a class or
-/// each literal byte).
+/// `visit` 返回所调用节点的 `(nullable, first 位置集, tail 位置集)`，
+/// 为每个消费叶（字符类或每个字面量字节）分配一个位置。
 pub(crate) struct Builder {
-  /// Character class (sorted rune-range list) of every position.
+  /// 每个位置的字符类（排序的 rune 区间列表）。
   pos_class: Vec<Vec<(u32, u32)>>,
-  /// Successor positions of every position (duplicates allowed; bit-set
-  /// construction dedupes them).
+  /// 每个位置的后续位置（允许重复；位集构造时去重）。
   follow: Vec<Vec<u32>>,
-  /// Position cap; exceeding it degrades the pattern.
+  /// 位置上限；超出则降级该模式。
   max_positions: usize,
 }
 
@@ -25,12 +23,12 @@ impl Builder {
     }
   }
 
-  /// The character class of every position allocated so far.
+  /// 迄今分配的每个位置的字符类。
   pub(crate) fn pos_class(&self) -> &Vec<Vec<(u32, u32)>> {
     &self.pos_class
   }
 
-  /// The successor-position list of every position allocated so far.
+  /// 迄今分配的每个位置的后续位置列表。
   pub(crate) fn follow_rows(&self) -> &Vec<Vec<u32>> {
     &self.follow
   }
@@ -45,19 +43,18 @@ impl Builder {
     Some(p)
   }
 
-  /// Appends the follow edges from `from` to every position in `to`.
+  /// 从 `from` 到 `to` 中每个位置追加 follow 边。
   fn add_follow(&mut self, from: u32, to: &[u32]) {
     self.follow[from as usize].extend_from_slice(to);
   }
 
-  /// Builds the position automaton of `node`.
+  /// 构建 `node` 的位置自动机。
   pub(crate) fn visit(&mut self, node: &Hir) -> Option<(bool, Vec<u32>, Vec<u32>)> {
     match node.kind() {
       HirKind::Empty => Some((true, Vec::new(), Vec::new())),
       HirKind::Literal(literal) => {
-        // A multi-byte literal is a chain of singletons: only the first byte
-        // starts a match, only the last ends one, and each byte follows the
-        // previous.
+        // 多字节字面量是单字节串：只有首字节是匹配起点，只有末字节
+        // 是终点，每个字节跟随前一个字节。
         let bytes = literal.0.as_ref();
         let mut first = Vec::new();
         let mut last = Vec::new();
@@ -80,7 +77,7 @@ impl Builder {
         let p = self.new_position(&ranges)?;
         Some((false, vec![p], vec![p]))
       }
-      // Any zero-width assertion not at the top level is unsupported.
+      // 顶层之外的任何零宽断言都不支持。
       HirKind::Look(_) => None,
       HirKind::Capture(capture) => self.visit(&capture.sub),
       HirKind::Concat(subs) => self.visit_concat(subs),
@@ -100,8 +97,7 @@ impl Builder {
     }
   }
 
-  /// Concatenates `subs`, wiring follow edges between the tail of each
-  /// element and the first set of the next.
+  /// 连接 `subs`，在每元素的 tail 与下一元素的 first 集之间接 follow 边。
   pub(crate) fn visit_concat(&mut self, subs: &[Hir]) -> Option<(bool, Vec<u32>, Vec<u32>)> {
     let mut first = Vec::new();
     let mut tail = Vec::new();
@@ -128,9 +124,8 @@ impl Builder {
     Some((all_nullable, first, tail))
   }
 
-  /// Expands `x{min,max}` (or `x{min,}` when `max` is `None`) by inlining
-  /// mandatory and optional copies of the base, then adds the star's loop
-  /// edge for the unbounded case.
+  /// 展开 `x{min,max}`（`max` 为 `None` 时是 `x{min,}`）：内联基式的
+  /// 必选与可选副本，无界情况再加星号回环边。
   fn visit_repetition(&mut self, rep: &Repetition) -> Option<(bool, Vec<u32>, Vec<u32>)> {
     let count = count_positions(&rep.sub).max(1);
     if let Some(max) = rep.max {
@@ -138,13 +133,12 @@ impl Builder {
         return None;
       }
       if rep.min > max {
-        // `x{5,2}` matches nothing; degrade to the fallback matcher.
+        // `x{5,2}` 匹配不到任何东西；降级到兜底匹配器。
         return None;
       }
-      // `x{min,max}`: `max` inlined copies, the first `min` of them mandatory.
-      // Only copies with a nullable prefix contribute to `first`; the tail is
-      // extended by nullable copies and replaced by non-nullable ones, exactly
-      // as in `visit_concat`.
+      // `x{min,max}`：内联 `max` 份副本，前 `min` 份必选。只有带可空
+      // 前缀的副本才贡献 `first`；tail 被可空副本扩展、被非空副本替换，
+      // 与 `visit_concat` 完全一致。
       let mandatory = rep.min as usize;
       let total = max as usize;
       let mut first = Vec::new();
@@ -168,11 +162,10 @@ impl Builder {
       }
       Some((rep.min == 0, first, tail))
     } else {
-      // `x{min,}`: `min` mandatory copies followed by the base repeated
-      // freely (a star). The base's own first/tail carry the star's loop
-      // edge (base tail -> base first); the last mandatory copy feeds the
-      // base first. The overall last is where the star can stop: the last
-      // mandatory copy (`tail`) or the base's own last set.
+      // `x{min,}`：`min` 份必选副本，之后基式自由重复（星号）。基式
+      // 自身的 first/tail 携带星号回环边（基式 tail -> 基式 first）；
+      // 最后一份必选副本喂入基式 first。整体的 last 是星号可以停下的
+      // 地方：最后一份必选副本（`tail`）或基式自身的 last 集。
       let min = rep.min as usize;
       if (min + 1).saturating_mul(count) > self.max_positions {
         return None;
@@ -194,8 +187,8 @@ impl Builder {
           tail = cl;
         }
       }
-      // min == 0: the star's first is the base's first (you can match x right
-      // away); the node is nullable.
+      // min == 0：星号的 first 就是基式的 first（可以立即匹配 x）；
+      // 该节点可空。
       if first.is_empty() {
         first = base_first.clone();
       }
@@ -209,10 +202,9 @@ impl Builder {
   }
 }
 
-/// Over-approximate count of the consuming leaf positions of a HIR subtree.
+/// HIR 子树消费叶位置数的过近似。
 ///
-/// Used only as a cheap pre-cap before `visit`; `visit` is the source of
-/// truth and degrades independently.
+/// 只用作 `visit` 之前的廉价预上限；`visit` 是权威来源，独立降级。
 fn count_positions(node: &Hir) -> usize {
   match node.kind() {
     HirKind::Empty | HirKind::Look(_) => 0,
@@ -229,10 +221,10 @@ fn count_positions(node: &Hir) -> usize {
   }
 }
 
-/// Extracts the unicode rune ranges of a HIR class.
+/// 提取 HIR 字符类的 unicode rune 区间。
 ///
-/// Returns `None` for byte-oriented classes (invalid-UTF-8 semantics the
-/// rune-level NFA cannot reproduce) and for empty classes (never match).
+/// 字节定向字符类（rune 级 NFA 无法复刻其非法 UTF-8 语义）与空类
+/// （永不匹配）返回 `None`。
 fn class_ranges(class: &Class) -> Option<Vec<(u32, u32)>> {
   let unicode = match class {
     Class::Unicode(c) => c,

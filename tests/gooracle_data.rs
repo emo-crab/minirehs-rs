@@ -1,14 +1,13 @@
-//! Auto-generated expected data for the Go-upstream differential test.
+//! Go 上游差分测试的自动生成期望数据。
 //!
-//! Produced from the Go upstream (yaklang/minirehs) stdlib backend via a
-//! local-only driver that is not part of this repository. Keep the runner
-//! list in `gooracle.rs` in sync with this file (matched by name).
+//! 由 Go 上游（yaklang/minirehs）stdlib 后端经本机专用 driver（不在
+//! 本仓库内）生成。`gooracle.rs` 中的 runner 列表须与本文件保持同步
+//! （按名称对应）。
 //!
-//! Note: the Go stdlib backend reports exact spans for every case (it does not
-//! honor the existence-only flag); the existence-only contract (no offsets)
-//! is asserted separately by the Rust unit tests.
+//! 注意：Go stdlib 后端对所有用例都报告精确 span（不理会仅存在性
+//! 标志）；仅存在性契约（无偏移）由 Rust 单元测试单独断言。
 
-/// One expected hit: (pattern index, from, to, value).
+/// 一条期望命中：(模式序号, from, to, value)。
 pub struct Hit {
   pub pattern: usize,
   pub from: Option<usize>,
@@ -16,7 +15,7 @@ pub struct Hit {
   pub value: &'static str,
 }
 
-/// One expected case.
+/// 一个期望用例。
 pub struct Case {
   pub name: &'static str,
   pub matches: &'static [Hit],

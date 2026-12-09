@@ -4,67 +4,67 @@ use minirehs_engine::EngineError;
 use minirehs_mvs::MvsError;
 use minirehs_per_pattern::PerPatternError;
 
-/// The error type of the minirehs public API.
+/// minirehs 公共 API 的错误类型。
 #[derive(Debug, Error)]
 pub enum Error {
-  /// No pattern was supplied to the group.
+  /// group 未提供任何模式。
   #[error("empty pattern list")]
   EmptyPatterns,
 
-  /// A pattern expression is empty.
+  /// 某个模式表达式为空。
   #[error("pattern {index}: empty expression")]
   EmptyExpression {
-    /// Zero-based index of the failing pattern.
+    /// 失败模式的零基索引。
     index: usize,
   },
 
-  /// A pattern expression could not be compiled by the selected backend.
+  /// 某个模式表达式无法被选中的后端编译。
   #[error(transparent)]
   Backend(#[from] PerPatternError),
 
-  /// The requested backend has not been implemented yet.
+  /// 请求的后端尚未实现。
   #[error("backend '{backend}' is not available in this release")]
   BackendNotImplemented {
-    /// The requested backend name.
+    /// 请求的后端名。
     backend: String,
   },
 
-  /// A pattern could not be compiled by the mvs backend.
+  /// 某个模式无法被 mvs 后端编译。
   #[error(transparent)]
   Mvs(#[from] MvsError),
 
-  /// A pattern could not be compiled by the engine backend.
+  /// 某个模式无法被 engine 后端编译。
   #[error(transparent)]
   Engine(#[from] EngineError),
 
-  /// The selected backend cannot produce or consume a compile image.
+  /// 选中的后端无法产出或消费编译镜像。
   #[error("image: backend '{backend}' does not support compile images")]
   ImageUnsupported {
-    /// The backend's canonical name.
+    /// 后端的规范名。
     backend: String,
   },
 
-  /// The image's version or feature bits are not supported by this build.
+  /// 镜像的版本或特性位不受本构建支持。
   #[error("image: incompatible: {reason}")]
   ImageIncompatible {
-    /// A human-readable explanation of the incompatibility.
+    /// 不兼容原因的人类可读说明。
     reason: String,
   },
 
-  /// The image failed an integrity check (magic, length, or CRC).
+  /// 镜像未通过完整性检查（magic、长度或 CRC）。
   #[error("image: corrupt: {reason}")]
   ImageCorrupt {
-    /// A human-readable explanation of the integrity failure.
+    /// 完整性失败原因的人类可读说明。
     reason: String,
   },
 
-  /// A disk-cache file could not be read or written.
+  /// 磁盘缓存文件无法读取或写入。
   #[error("image cache I/O: {reason}")]
   ImageIo {
-    /// The underlying I/O message.
+    /// 底层 I/O 消息。
     reason: String,
   },
 }
 
-/// Convenience result type alias for the public API.
+/// 公共 API 的便捷结果类型别名。
 pub type Result<T> = std::result::Result<T, Error>;

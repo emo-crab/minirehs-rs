@@ -1,11 +1,9 @@
-//! Bounded little-endian read/write helpers shared by the image machine
-//! codecs.
+//! 供镜像机器编解码器共享的、带边界检查的小端读写助手。
 //!
-//! Every `Reader` read is bounds-checked and returns `None` (never panics)
-//! when the buffer is exhausted, so a truncated or corrupt image surfaces as
-//! a caller error instead of an out-of-bounds access.
+//! `Reader` 的每次读取都带边界检查，缓冲耗尽时返回 `None`（绝不 panic），
+//! 因此截断或损坏的镜像会以调用方错误形式浮现，而不是越界访问。
 
-/// A bounds-checked little-endian cursor over a byte slice.
+/// 字节切片上带边界检查的小端游标。
 #[derive(Debug)]
 pub struct Reader<'a> {
   buf: &'a [u8],
@@ -13,17 +11,17 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-  /// Creates a cursor at the start of `buf`.
+  /// 在 `buf` 起点创建游标。
   pub fn new(buf: &'a [u8]) -> Self {
     Self { buf, pos: 0 }
   }
 
-  /// The number of bytes not yet read.
+  /// 尚未读取的字节数。
   pub fn remaining(&self) -> usize {
     self.buf.len() - self.pos
   }
 
-  /// Reads `n` bytes, or `None` when fewer than `n` remain.
+  /// 读取 `n` 字节；剩余不足 `n` 时返回 `None`。
   pub fn take(&mut self, n: usize) -> Option<&'a [u8]> {
     let end = self.pos + n;
     if end > self.buf.len() {
@@ -34,78 +32,78 @@ impl<'a> Reader<'a> {
     Some(out)
   }
 
-  /// Reads one byte, or `None` at the end.
+  /// 读取一个字节；到末尾时返回 `None`。
   pub fn u8(&mut self) -> Option<u8> {
     Some(self.take(1)?[0])
   }
 
-  /// Reads a little-endian `u32`, or `None` at the end.
+  /// 读取小端 `u32`；到末尾时返回 `None`。
   pub fn u32(&mut self) -> Option<u32> {
     Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
   }
 
-  /// Reads a little-endian `u64`, or `None` at the end.
+  /// 读取小端 `u64`；到末尾时返回 `None`。
   pub fn u64(&mut self) -> Option<u64> {
     Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
   }
 
-  /// Reads a length-prefixed byte string (`u32` length + bytes), or `None`.
+  /// 读取带长度前缀的字节串（`u32` 长度 + 字节）；不足时返回 `None`。
   pub fn bytes(&mut self) -> Option<&'a [u8]> {
     let len = self.u32()? as usize;
     self.take(len)
   }
 
-  /// Reads a length-prefixed UTF-8 string (`u32` length + bytes), or `None`
-  /// when the bytes are not valid UTF-8.
+  /// 读取带长度前缀的 UTF-8 字符串（`u32` 长度 + 字节）；字节不是合法
+  /// UTF-8 时返回 `None`。
   pub fn string(&mut self) -> Option<String> {
     Some(std::str::from_utf8(self.bytes()?).ok()?.to_owned())
   }
 }
 
-/// A little-endian writer into a `Vec<u8>`.
+/// 写入 `Vec<u8>` 的小端写器。
 #[derive(Debug, Default)]
 pub struct Writer {
   buf: Vec<u8>,
 }
 
 impl Writer {
-  /// Creates an empty writer.
+  /// 创建空写器。
   pub fn new() -> Self {
     Self::default()
   }
 
-  /// Writes one byte.
+  /// 写一个字节。
   pub fn u8(&mut self, value: u8) {
     self.buf.push(value);
   }
 
-  /// Writes a little-endian `u32`.
+  /// 写小端 `u32`。
   pub fn u32(&mut self, value: u32) {
     self.buf.extend_from_slice(&value.to_le_bytes());
   }
 
-  /// Writes a little-endian `u64`.
+  /// 写小端 `u64`。
   pub fn u64(&mut self, value: u64) {
     self.buf.extend_from_slice(&value.to_le_bytes());
   }
 
-  /// Writes raw bytes.
+  /// 写原始字节。
   pub fn bytes(&mut self, value: &[u8]) {
     self.buf.extend_from_slice(value);
   }
 
-  /// Writes a length-prefixed byte string.
+  /// 写带长度前缀的字节串。
   pub fn bytes_len(&mut self, value: &[u8]) {
     self.u32(value.len() as u32);
     self.buf.extend_from_slice(value);
   }
 
-  /// Writes a length-prefixed UTF-8 string.
+  /// 写带长度前缀的 UTF-8 字符串。
   pub fn string(&mut self, value: &str) {
     self.bytes_len(value.as_bytes());
   }
 
-  /// Consumes the writer, returning the bytes.
+  /// 消费写器，返回字节。
   pub fn into_inner(self) -> Vec<u8> {
     self.buf
   }

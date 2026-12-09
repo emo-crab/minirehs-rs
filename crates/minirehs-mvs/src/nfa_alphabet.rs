@@ -1,19 +1,19 @@
-/// The compressed-alphabet tables derived from the per-position classes.
+/// 由逐位置字符类推导出的压缩字母表表族。
 pub(crate) struct Alphabet {
   pub(crate) cuts: Vec<u32>,
   pub(crate) ascii_sym: [u32; 128],
   pub(crate) reach: Vec<Vec<u64>>,
 }
 
-/// The upper alphabet bound: one past the largest unicode scalar value.
+/// 字母表上界：最大 unicode 标量值加一。
 const MAX_CODE_POINT: u32 = 0x10_FFFF;
 
-/// Partitions the rune space into symbols at every class boundary, then
-/// builds the `reach` position set for each symbol.
+/// 在每个类边界处把 rune 空间划分为符号，然后为每个符号构建
+/// `reach` 位置集合。
 ///
-/// Symbol `i` covers `[cuts[i], cuts[i + 1])`; two runes sharing a symbol are
-/// indistinguishable to the automaton, so one `active & reach[sym]` per input
-/// rune suffices. `ascii_sym` is a direct lookup for `rune < 128`.
+/// 符号 `i` 覆盖 `[cuts[i], cuts[i + 1])`；共享同一符号的两个 rune
+/// 在自动机看来不可区分，因此每个输入 rune 只需一次
+/// `active & reach[sym]`。`ascii_sym` 是 `rune < 128` 的直接查表。
 pub(crate) fn build_alphabet(pos_class: &[Vec<(u32, u32)>], nword: usize) -> Alphabet {
   let mut cuts: Vec<u32> = vec![0, MAX_CODE_POINT + 1];
   for cls in pos_class {
@@ -46,15 +46,15 @@ pub(crate) fn build_alphabet(pos_class: &[Vec<(u32, u32)>], nword: usize) -> Alp
   }
 }
 
-/// The id of the symbol interval containing code point `rune`.
+/// 包含码点 `rune` 的符号区间 id。
 ///
-/// Returns the last symbol for code points at or beyond the upper bound.
+/// 达到或超过上界的码点返回最后一个符号。
 pub(crate) fn sym_index(cuts: &[u32], rune: u32) -> usize {
   let upper = cuts.partition_point(|&c| c <= rune).saturating_sub(1);
   upper.min(cuts.len() - 2)
 }
 
-/// Sets bit `p` for every position in `positions`.
+/// 为 `positions` 中每个位置置位 `p`。
 pub(crate) fn positions_to_bits(positions: &[u32], nword: usize) -> Vec<u64> {
   let mut bits = vec![0u64; nword];
   for &p in positions {

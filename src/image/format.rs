@@ -1,67 +1,65 @@
-//! The `.rehs` compile-image format: a versioned, CRC-checked, deflated
-//! container of the compiled machine state.
+//! `.rehs` 编译镜像格式：版本化、CRC 校验、deflate 压缩的编译机器态容器。
 //!
 //! ```text
-//! offset  field
+//! 偏移    字段
 //! 0       magic  [u8;4]  b"REHS"
 //! 4       version    u32 LE   (IMAGE_VERSION)
 //! 8       backend    u8       (Backend as u8)
-//! 9       flags      u8       (bits: ci | dot_all | multiline | report_location)
+//! 9       flags      u8       (位: ci | dot_all | multiline | report_location)
 //! 10      min_literal_len u32 LE
 //! 14      n_patterns u32 LE
-//! 18      identity   u64 LE   (FNV-1a 64 over the compile input + options)
-//! 26      payload    flate2(deflate) of `payload` (see `crate::image::machines`)
-//! end     crc32      u32 LE   (IEEE, over all preceding bytes)
+//! 18      identity   u64 LE   (编译输入 + 选项上的 FNV-1a 64)
+//! 26      payload    flate2(deflate) 压缩的 `payload`（见 `crate::image::machines`）
+//! 末尾    crc32      u32 LE   (IEEE，覆盖此前全部字节)
 //! ```
 //!
-//! The payload carries the expressions verbatim and one opaque per-backend
-//! machine blob; the header carries no per-pattern data, so every integrity
-//! check (magic, version, CRC, lengths) can run before any machine is
-//! decoded.
+//! payload 逐字携带表达式与每个后端一个不透明机器 blob；头部不携带任何
+//! 逐模式数据，因此所有完整性检查（magic、版本、CRC、长度）都可以在
+//! 解码任何机器之前执行。
 
 use crate::Backend;
 use crate::errors::{Error, Result};
 use crate::options::Options;
 
-/// The image-format magic, ASCII `REHS`.
+/// 镜像格式 magic，ASCII `REHS`。
 pub(crate) const MAGIC: [u8; 4] = *b"REHS";
 
-/// The current image-format version.
+/// 当前镜像格式版本。
 ///
-/// Bumping it must be paired with a reader change: images of an older version
-/// are refused with [`Error::ImageIncompatible`] rather than guessed at.
+/// 提升版本必须与读取端改动配套：旧版本的镜像以
+/// [`Error::ImageIncompatible`] 拒绝，而不是猜测解读。
 pub(crate) const IMAGE_VERSION: u32 = 1;
 
-/// Total header size in bytes (`payload` starts here): magic(4) + version(4)
-/// + backend(1) + flags(1) + min_literal_len(4) + n_patterns(4) + identity(8).
+/// 头部总字节数（`payload` 从此处开始）：magic(4) + version(4)
+/// + backend(1) + flags(1) + min_literal_len(4) + n_patterns(4) + identity(8)。
 pub(crate) const HEADER_SIZE: usize = 26;
 
-/// `flags` bit: patterns match case-insensitively.
+/// `flags` 位：模式大小写不敏感匹配。
 pub(crate) const FLAG_CASE_INSENSITIVE: u8 = 1 << 0;
-/// `flags` bit: `.` matches newlines.
+/// `flags` 位：`.` 匹配换行。
 pub(crate) const FLAG_DOT_ALL: u8 = 1 << 1;
-/// `flags` bit: `^`/`$` match line boundaries.
+/// `flags` 位：`^`/`$` 匹配行边界。
 pub(crate) const FLAG_MULTILINE: u8 = 1 << 2;
-/// `flags` bit: hits report precise offsets (`false` = existence only).
+/// `flags` 位：命中上报精确偏移（`false` = 仅存在性）。
 pub(crate) const FLAG_REPORT_LOCATION: u8 = 1 << 3;
 
-/// The versioned image header.
+/// 版本化镜像头部。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Header {
-  /// The backend that produced (and can consume) the machine blob.
+  /// 产出（并能消费）机器 blob 的后端。
   pub backend: Backend,
-  /// The flags byte.
+  /// flags 字节。
   pub flags: u8,
-  /// The minimum required-literal length.
+  /// 必需字面量最小长度。
   pub min_literal_len: u32,
-  /// The number of patterns.
+  /// 模式数量。
   pub n_patterns: u32,
-  /// The compile-input identity hash (FNV-1a 64).
+  /// 编译输入 identity 哈希（FNV-1a 64）。
   pub identity: u64,
 }
 
 impl Header {
-  /// Encodes the header into `out` (appends 26 bytes).
+  /// 把头部编码进 `out`（追加 26 字节）。
   pub fn append(&self, out: &mut Vec<u8>) {
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
@@ -72,10 +70,9 @@ impl Header {
     out.extend_from_slice(&self.identity.to_le_bytes());
   }
 
-  /// Decodes and validates the header of `data` (which must be the whole image).
+  /// 解码并校验 `data` 的头部（`data` 必须是完整镜像）。
   ///
-  /// Checks the magic and the minimum size only; the CRC is checked by the
-  /// caller against the full image.
+  /// 只检查 magic 与最小尺寸；CRC 由调用方对照完整镜像检查。
   pub fn decode(data: &[u8]) -> Result<Self> {
     if data.len() < HEADER_SIZE {
       return Err(Error::ImageCorrupt {
@@ -123,7 +120,7 @@ impl Header {
     })
   }
 
-  /// The flags decoded as a builder of the effective [`Options`].
+  /// 把 flags 解码为生效 [`Options`] 的构建器。
   pub fn options(&self) -> Options {
     let mut options = Options::new();
     if self.flags & FLAG_CASE_INSENSITIVE != 0 {
@@ -143,7 +140,7 @@ impl Header {
   }
 }
 
-/// Maps a backend to its one-byte image tag.
+/// 把后端映射为其单字节镜像标签。
 pub(crate) fn backend_byte(backend: Backend) -> u8 {
   match backend {
     Backend::Mvs => 1,
@@ -152,7 +149,7 @@ pub(crate) fn backend_byte(backend: Backend) -> u8 {
   }
 }
 
-/// Maps an image tag back to a backend (`None` for an unknown tag).
+/// 把镜像标签映射回后端（未知标签为 `None`）。
 pub(crate) fn backend_from_byte(byte: u8) -> Option<Backend> {
   match byte {
     1 => Some(Backend::Mvs),
@@ -161,7 +158,7 @@ pub(crate) fn backend_from_byte(byte: u8) -> Option<Backend> {
   }
 }
 
-/// Builds the `flags` byte from [`Options`].
+/// 由 [`Options`] 构造 `flags` 字节。
 pub(crate) fn flags_of(options: &Options) -> u8 {
   let mut flags = 0u8;
   if options.case_insensitive_enabled() {
@@ -179,7 +176,7 @@ pub(crate) fn flags_of(options: &Options) -> u8 {
   flags
 }
 
-/// Deflate-compresses `payload` (pure-Rust miniz backend, fixed setting).
+/// deflate 压缩 `payload`（纯 Rust miniz 后端，固定配置）。
 pub(crate) fn deflate(payload: &[u8]) -> Result<Vec<u8>> {
   use flate2::Compression;
   use flate2::write::DeflateEncoder;
@@ -193,7 +190,7 @@ pub(crate) fn deflate(payload: &[u8]) -> Result<Vec<u8>> {
     })
 }
 
-/// Inflate-decompresses `payload` into a fresh buffer.
+/// inflate 解压 `payload` 到新缓冲。
 pub(crate) fn inflate(payload: &[u8]) -> Result<Vec<u8>> {
   use flate2::read::DeflateDecoder;
   use std::io::Read;
@@ -207,22 +204,20 @@ pub(crate) fn inflate(payload: &[u8]) -> Result<Vec<u8>> {
   Ok(out)
 }
 
-/// The IEEE CRC-32 of `data`.
+/// `data` 的 IEEE CRC-32。
 pub(crate) fn crc32(data: &[u8]) -> u32 {
   crc32fast::hash(data)
 }
 
-/// The FNV-1a 64-bit offset basis.
+/// FNV-1a 64 位偏移基。
 const FNV_OFFSET: u64 = 0xcb_f2_9c_e4_84_22_23_25;
-/// The FNV-1a 64-bit prime.
+/// FNV-1a 64 位质数。
 const FNV_PRIME: u64 = 0x00_00_01_00_00_00_01_b3;
 
-/// The FNV-1a 64-bit identity of the compile input plus the effective
-/// options, in the upstream order: every pattern (its byte length, then its
-/// raw expression bytes), then the effective options (flags byte,
-/// `min_literal_len`), then the image version. Changing an expression, the
-/// pattern order, or any effective option changes the identity, which
-/// invalidates the disk cache.
+/// 编译输入加生效选项的 FNV-1a 64 位 identity，顺序与上游一致：
+/// 每条模式（先字节长度，再原始表达式字节），然后生效选项（flags 字节、
+/// `min_literal_len`），最后镜像版本。改动任何表达式、模式顺序或任何
+/// 生效选项都会改变 identity，从而使磁盘缓存失效。
 pub(crate) fn identity_of(patterns: &[String], options: &Options) -> u64 {
   let mut state = FNV_OFFSET;
   for pattern in patterns {
@@ -238,7 +233,7 @@ pub(crate) fn identity_of(patterns: &[String], options: &Options) -> u64 {
   state
 }
 
-/// Folds `chunk` into the FNV-1a `state`.
+/// 把 `chunk` 折进 FNV-1a `state`。
 fn update(state: &mut u64, chunk: &[u8]) {
   for &byte in chunk {
     *state ^= u64::from(byte);

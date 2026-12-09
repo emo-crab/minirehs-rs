@@ -1,30 +1,29 @@
 use crate::nfa::Nfa;
 use crate::nfa_alphabet::sym_index;
 
-/// Whether `nfa` matches anywhere in `data` (existence semantics).
+/// `nfa` 是否在 `data` 中任意位置匹配（存在性语义）。
 ///
-/// The scan decodes `data` rune by rune (invalid bytes decode as the
-/// replacement rune, exactly like the `regex` crate's byte decoder), maps
-/// each rune to the NFA's compressed symbol and advances the bit-parallel
-/// state:
+/// 扫描逐 rune 解码 `data`（非法字节解码为替换字符，与 `regex` crate
+/// 的字节解码器一致），把每个 rune 映射到 NFA 的压缩符号并推进位并行
+/// 状态：
 ///
 /// ```text
-/// cand   = first (or empty when anchored and not at offset zero)
-///          union follow[p] for every active position p
+/// cand   = first（锚定且不在偏移零处时为空）
+///          对每个活跃位置 p 取 union follow[p]
 /// active = cand & reach[sym]
-/// hit    <=> active & last_any != 0, or (require_end and at input end)
+/// hit    <=> active & last_any != 0，或（require_end 且在输入末尾）
 ///            active & last_end != 0
 /// ```
 ///
-/// An anchored scan bails out as soon as the active set empties: no new
-/// start can be injected after offset zero, so no hit can follow.
+/// 锚定扫描在活跃集变空时立即中止：偏移零处之后不会再注入新的起点，
+/// 因此不可能再有命中。
 pub(crate) fn exists(nfa: &Nfa, data: &str) -> bool {
   if nfa.first_is_zero() {
     return false;
   }
   let n = data.len();
   if n == 0 {
-    // No rune to consume; a non-empty language cannot match.
+    // 没有可消费的 rune；非空语言不可能匹配。
     return false;
   }
   let nword = nfa.nword;
@@ -76,11 +75,10 @@ pub(crate) fn exists(nfa: &Nfa, data: &str) -> bool {
   false
 }
 
-/// Decodes the rune at byte offset `offset` and maps it to the NFA symbol.
+/// 解码字节偏移 `offset` 处的 rune 并映射为 NFA 符号。
 ///
-/// Returns the symbol id and the number of bytes consumed. Invalid UTF-8
-/// bytes decode as the replacement rune (one byte), mirroring the `regex`
-/// crate's byte-oriented decoder.
+/// 返回符号 id 与消费的字节数。非法 UTF-8 字节解码为替换字符（一个
+/// 字节），与 `regex` crate 的字节解码器一致。
 fn decode_symbol(nfa: &Nfa, data: &str, offset: usize) -> (usize, usize) {
   let b = data.as_bytes()[offset];
   if b < 0x80 {
@@ -91,13 +89,13 @@ fn decode_symbol(nfa: &Nfa, data: &str, offset: usize) -> (usize, usize) {
   }
 }
 
-/// The replacement rune for invalid UTF-8 sequences.
+/// 非法 UTF-8 序列的替换字符。
 const RUNE_ERROR: char = '\u{FFFD}';
 
-/// Decodes the next rune at byte `offset`, invalid bytes as `RUNE_ERROR`.
+/// 解码字节 `offset` 处的下一个 rune，非法字节记为 `RUNE_ERROR`。
 ///
-/// `data` is always valid UTF-8 (a `&str`); the `RUNE_ERROR` branch is kept
-/// defensive and mirrors the `regex` crate's byte decoder.
+/// `data` 恒为合法 UTF-8（`&str`）；`RUNE_ERROR` 分支是防御性保留，
+/// 与 `regex` crate 的字节解码器一致。
 fn decode_rune_at(data: &str, offset: usize) -> (char, usize) {
   let rest = &data.as_bytes()[offset..];
   let b0 = rest[0];
@@ -114,7 +112,7 @@ fn decode_rune_at(data: &str, offset: usize) -> (char, usize) {
   }
 }
 
-/// The expected byte width of the UTF-8 sequence starting with `b0`.
+/// 以 `b0` 开头的 UTF-8 序列的预期字节宽度。
 fn utf8_width(bytes: &[u8]) -> usize {
   let b0 = bytes[0];
   if b0 & 0xE0 == 0xC0 {
@@ -129,7 +127,7 @@ fn utf8_width(bytes: &[u8]) -> usize {
 }
 
 impl Nfa {
-  /// Whether the NFA has no start position (pure assertion; never matches).
+  /// NFA 是否没有起点（纯断言；永不匹配）。
   pub(crate) fn first_is_zero(&self) -> bool {
     self.first.iter().all(|&word| word == 0)
   }

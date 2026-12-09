@@ -3,25 +3,25 @@ use std::sync::Arc;
 
 use crate::errors::PerPatternError;
 
-/// One hit reported by the per_pattern backend.
+/// per_pattern 后端报告的一条命中。
 ///
-/// `from`/`to` are byte offsets into the scanned input, half-open
-/// `[from, to)`; both are `None` for existence-only hits (the Go upstream
-/// reports the same hits with `From`/`To` equal to `-1`).
+/// `from`/`to` 是输入中的字节偏移，半开区间 `[from, to)`；仅存在性
+/// 命中两者均为 `None`（Go 上游对同一批命中报告 `From`/`To` 等于
+/// `-1`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
-  /// Zero-based index of the hit pattern within the compile input.
+  /// 命中模式在编译输入中的零基索引。
   pub pattern: usize,
-  /// Hit start byte offset, or `None` in existence-only mode.
+  /// 命中起始字节偏移；仅存在性模式下为 `None`。
   pub from: Option<usize>,
-  /// Hit end byte offset (exclusive), or `None` in existence-only mode.
+  /// 命中结束字节偏移（不含）；仅存在性模式下为 `None`。
   pub to: Option<usize>,
 }
 
-/// A compiled group of the per_pattern backend: one compiled regex per pattern.
+/// per_pattern 后端编译后的 group：每条模式一个已编译 regex。
 ///
-/// The regexes are `Arc`-shared so the compiled machines are allocated once
-/// at build time and reused (read-only) by any number of concurrent scans.
+/// regex 以 `Arc` 共享：编译机器在构建期一次性分配，供任意多个
+/// 并发扫描只读复用。
 #[derive(Clone)]
 pub struct Plan {
   patterns: Vec<Arc<Regex>>,
@@ -29,15 +29,14 @@ pub struct Plan {
 }
 
 impl Plan {
-  /// Compiles all expressions (already carrying group-level flag prefixes).
-  ///
-  /// The error carries the zero-based index of the first expression that
-  /// fails to compile.
-  /// Whether the pattern at `index` matches anywhere in `data`.
+  /// 判断 `index` 处模式是否在 `data` 中任意位置匹配。
   pub fn is_match_at(&self, index: usize, data: &str) -> bool {
     self.patterns[index].is_match(data)
   }
 
+  /// 编译全部表达式（已携带 group 级标志前缀）。
+  ///
+  /// 错误携带第一条编译失败表达式的零基索引。
   pub fn compile(expressions: &[String], existence_only: bool) -> Result<Self, PerPatternError> {
     let mut patterns = Vec::with_capacity(expressions.len());
     for (index, expr) in expressions.iter().enumerate() {
@@ -58,13 +57,12 @@ impl Plan {
   }
 }
 
-/// The Go `regexp` non-overlapping all-matches loop, in byte offsets.
+/// Go `regexp` 非重叠全匹配循环，字节偏移版。
 ///
-/// `find_iter` differs from it at one edge: Go reports a final empty match at
-/// end of input when the pattern can match empty, and Go skips an empty match
-/// that starts exactly where the previous match ended (Rust does not skip
-/// it). The loop is reproduced 1:1 so the per_pattern backend stays byte-for-byte
-/// identical to the Go oracle on every input, including empty matches.
+/// `find_iter` 与它在边界上有一处不同：当模式可匹配空串时，Go 会
+/// 在输入末尾报告最后一个空匹配；Go 还会跳过起点恰好落在上一个
+/// 匹配结束处的空匹配（Rust 不跳过）。循环按 1:1 复刻，使 per_pattern
+/// 后端在任意输入（含空匹配）上都与 Go oracle 逐字节一致。
 fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
   let end = data.len();
   let mut pos = 0usize;
@@ -80,8 +78,7 @@ fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
     }
     prev_match_end = Some(to);
     if empty {
-      // Go advances by one rune width at an empty match; end of input
-      // terminates the loop.
+      // Go 在空匹配处按一个 rune 宽度前进；输入末尾终止循环。
       pos = if pos >= end {
         end + 1
       } else {
@@ -93,14 +90,13 @@ fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
   }
 }
 
-/// Runs the per_pattern backend over `data` and forwards every hit to `handler`.
+/// 用 per_pattern 后端扫描 `data`，把每条命中转发给 `handler`。
 ///
-/// Emits hits pattern by pattern in input order, each pattern's hits in
-/// ascending offset order. In `existence_only` mode a matching pattern yields
-/// exactly one sentinel hit without offsets; otherwise each hit carries its
-/// exact `[from, to)` span.
+/// 按输入顺序逐模式发出命中，单条模式的命中按偏移升序。`existence_only`
+/// 模式下命中模式恰好产出一条无偏移哨兵命中；否则每条命中携带精确的
+/// `[from, to)` 区间。
 ///
-/// Returns `false` when `handler` requested early termination.
+/// `handler` 请求提前终止时返回 `false`。
 pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
   let exists = plan
     .patterns
@@ -136,8 +132,8 @@ pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> boo
   true
 }
 
-/// All hits of the pattern at `index` over `data`, in ascending offset
-/// order (the Go `regexp` non-overlapping all-matches semantics).
+/// `index` 处模式在 `data` 上的全部命中，按偏移升序（Go `regexp` 非重叠
+/// 全匹配语义）。
 pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
   if !plan.is_match_at(index, data) {
     return Vec::new();
@@ -162,7 +158,7 @@ pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
     .collect()
 }
 
-/// Whether the pattern at `index` matches anywhere in `data`.
+/// `index` 处模式是否在 `data` 中任意位置匹配。
 pub fn is_match(plan: &Plan, index: usize, data: &str) -> bool {
   plan.is_match_at(index, data)
 }

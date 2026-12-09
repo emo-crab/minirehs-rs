@@ -1,46 +1,43 @@
-//! Criterion benchmark: the per-pattern regex baseline vs the minirehs batch
-//! paths.
+//! Criterion 基准：逐条 regex 基线 vs minirehs 批量路径。
 //!
-//! Baseline definition (the "per-pattern regex" naive path): for the same
-//! rule set and the same input, every expression is precompiled once with
-//! `regex::Regex` (compilation is setup and NOT timed), then each scan runs
-//! the rules one by one with no prefiltering — the naive
-//! O(N_patterns x N_bytes) cost. Two measures:
+//! 基线定义（"逐条 regex" 朴素路径）：同一规则集、同一输入下，每条表达式
+//! 先用 `regex::Regex` 预编译一次（编译属于 setup，不计入耗时），之后每次
+//! 扫描逐条执行规则、无预过滤——即朴素的 O(N_patterns x N_bytes) 开销。
+//! 两个度量：
 //!
-//! - `is_match` (existence, primary measure): one `is_match` per rule per
-//!   scan, no offset reporting;
-//! - `find` (precise, secondary measure): the Go `regexp` non-overlapping
-//!   all-matches loop per rule per scan (the same loop the per_pattern backend
-//!   uses), so the baseline also carries the exact-hit-reporting cost.
+//! - `is_match`（存在性，主度量）：每次扫描每条规则一次 `is_match`，
+//!   不报告偏移；
+//! - `find`（精确，副度量）：每次扫描每条规则走 Go `regexp` 式非重叠
+//!   全匹配循环（per_pattern 后端用的是同一个循环），因此基线也承担了
+//!   精确命中上报的开销。
 //!
-//! Batch paths: the mvs backend (default), the engine backend and the per_pattern
-//! backend (a minirehs group over the same rules). The per_pattern backend is
-//! deliberately kept as the in-suite control for the raw `regex` baseline.
+//! 批量路径：mvs 后端（默认）、engine 后端与 per_pattern 后端（同一规则集
+//! 上的 minirehs group）。per_pattern 后端被刻意保留，作为裸 `regex`
+//! 基线在套件内的对照组。
 //!
-//! Corpora (committed in this file):
+//! 语料（已提交于本文件）：
 //!
-//! - `WAF_83` — the 83-rule WAF-style set from `benches/compile_store.rs`
-//!   (the M4 rule set);
-//! - `WAF_LARGE` — 339 rules: the 107-rule injected-literal catalog of
-//!   `WAF_INJECTS` with each of 3 structural suffixes (one required literal
-//!   per rule), plus 18 always-on class/anchor rules (no required literal).
+//! - `WAF_83` — 来自 `benches/compile_store.rs` 的 83 条 WAF 风格规则集
+//!   （M4 规则集）；
+//! - `WAF_LARGE` — 339 条：`WAF_INJECTS` 的 107 条注入字面量目录各配 3 种
+//!   结构后缀（每条规则保留一个必需字面量），再加 18 条无常驻字面量的
+//!   常驻字符类/锚定规则。
 //!
-//! Payloads: `PAYLOAD_358KB` reuses `benches/throughput.rs`'s line and build
-//! (~358KB); `PAYLOAD_1MB` repeats the same line to ~1MB.
+//! Payload：`PAYLOAD_358KB` 复用 `benches/throughput.rs` 的行与构造方式
+//! （约 358KB）；`PAYLOAD_1MB` 把同一行重复到约 1MB。
 //!
-//! The comparison target is the per-pattern `regex` scan only — NOT the Go
-//! upstream (whose C99 SIMD kernels are out of scope on this machine).
+//! 对比对象仅限逐条 `regex` 扫描——不针对 Go 上游（其 C99 SIMD 内核不在
+//! 本机的对比范围内）。
 //!
-//! Reproduce: `cargo bench --bench per_pattern_baseline --profile test`.
+//! 复现：`cargo bench --bench per_pattern_baseline --profile test`。
 
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use minirehs::{Backend, Group, Options};
 
-/// The 83-rule WAF-style set from `benches/compile_store.rs` (the M4 rule
-/// set), committed here so the baseline and the batch paths measure the same
-/// committed rules.
+/// 来自 `benches/compile_store.rs` 的 83 条 WAF 风格规则集（M4 规则集），
+/// 提交于本文件，保证基线与批量路径测量同一份已提交规则。
 const WAF_83: &[&str] = &[
   "admin",
   "token=\\w+",
@@ -127,7 +124,7 @@ const WAF_83: &[&str] = &[
   "Accept: ",
 ];
 
-/// The 107-rule injected WAF-style literal catalog for the large set.
+/// 大规则集所用的 107 条注入字面量 WAF 风格目录。
 const WAF_INJECTS: &[&str] = &[
   "admin",
   "root",
@@ -238,8 +235,8 @@ const WAF_INJECTS: &[&str] = &[
   "ntlm",
 ];
 
-/// Always-on rules for the large set: class/anchor rules with no required
-/// literal, the same shape the real WAF set carries.
+/// 大规则集的常驻规则：无必需字面量的字符类/锚定规则，
+/// 与真实 WAF 规则集中的形态一致。
 const WAF_ALWAYS_ON: &[&str] = &[
   "\\w+",
   "\\d+",
@@ -261,9 +258,8 @@ const WAF_ALWAYS_ON: &[&str] = &[
   "\\bfoo\\b",
 ];
 
-/// Builds the large synthetic WAF rule set (339 rules): every injected
-/// literal with each structural suffix (each rule keeps one required
-/// literal), plus the always-on class/anchor rules.
+/// 构造大型合成 WAF 规则集（339 条）：每条注入字面量各配一种结构
+/// 后缀（每条规则保留一个必需字面量），再加常驻字符类/锚定规则。
 fn waf_large() -> Vec<String> {
   const SUFFIXES: [&str; 3] = ["", "\\s*\\(", "{0,3}"];
   let mut rules: Vec<String> = Vec::new();
@@ -278,11 +274,11 @@ fn waf_large() -> Vec<String> {
   rules
 }
 
-/// The M1 payload line from `benches/throughput.rs`.
+/// 来自 `benches/throughput.rs` 的 M1 payload 行。
 const LINE: &str =
   "user admin sees token=abc123 and Password=hunter2 AKIA0123456789ABCDEF the Secret is here";
 
-/// Builds a payload of the `throughput.rs` shape (~358KB for 4000 lines).
+/// 按 `throughput.rs` 的形态构造 payload（4000 行约 358KB）。
 fn build_line_payload(lines: usize) -> String {
   let mut payload = String::new();
   for i in 0..lines {
@@ -295,8 +291,8 @@ fn build_line_payload(lines: usize) -> String {
   payload
 }
 
-/// The per-pattern baseline: every expression precompiled once (setup, not
-/// timed), then one pass over the rules per scan, no prefiltering.
+/// 逐条基线：每条表达式预编译一次（setup，不计耗时），
+/// 每次扫描对规则做一遍逐条执行，无预过滤。
 struct PerPattern {
   compiled: Vec<regex::Regex>,
 }
@@ -310,7 +306,7 @@ impl PerPattern {
     Self { compiled }
   }
 
-  /// Primary measure: one `is_match` per rule (existence, no offsets).
+  /// 主度量：每条规则一次 `is_match`（存在性，无偏移）。
   fn scan_existence(&self, data: &str) -> usize {
     let mut hits = 0;
     for re in &self.compiled {
@@ -321,8 +317,8 @@ impl PerPattern {
     hits
   }
 
-  /// Secondary measure: the Go `regexp` non-overlapping all-matches loop per
-  /// rule (the exact-hit-reporting path, identical to `minirehs_per_pattern`).
+  /// 副度量：每条规则走 Go `regexp` 式非重叠全匹配循环（精确命中上报
+  /// 路径，与 `minirehs_per_pattern` 相同）。
   fn scan_find(&self, data: &str) -> usize {
     let mut hits = 0;
     for re in &self.compiled {
@@ -339,7 +335,7 @@ impl PerPattern {
         }
         prev_match_end = Some(to);
         if empty {
-          // Go advances by one rune width at an empty match.
+          // Go 在空匹配处按一个 rune 宽度前进。
           pos = if pos >= data.len() {
             data.len() + 1
           } else {
@@ -354,8 +350,8 @@ impl PerPattern {
   }
 }
 
-/// Benches one (rules, payload) pair: the per-pattern baseline (is_match and
-/// find) plus the mvs / engine / per_pattern group paths (same two modes).
+/// 基准一对 (rules, payload)：逐条基线（is_match 与 find）加
+/// mvs / engine / per_pattern 三条 group 路径（同样的两种模式）。
 fn bench_pair(c: &mut Criterion, name: &str, patterns: &[String], payload: &str) {
   let kb = payload.len() / 1024;
   let baseline = PerPattern::new(patterns);

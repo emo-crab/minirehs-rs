@@ -1,21 +1,18 @@
-//! minirehs: a pure-Rust rewrite of minirehs (mini Regex Hyperscan).
+//! minirehs：minirehs（mini Regex Hyperscan）的纯 Rust 重写。
 //!
-//! Implements the Hyperscan-style "compile then scan" model: hundreds of
-//! regular expressions are compiled once into an immutable group, and one
-//! input is scanned once to report which patterns hit — avoiding the
-//! O(N_patterns x N_bytes) cost of matching every pattern over the whole
-//! input.
+//! 实现 Hyperscan 风格 "compile then scan"（统一编译，一次扫描）模型：成百上千
+//! 条正则统一编译一次为不可变 group，一条输入只扫描一次，报告哪些模式命中——
+//! 避免 O(N_patterns x N_bytes) 的逐条全量匹配开销。
 //!
-//! Three backends share one exact `regex`-based hit reporting path, so they
-//! agree byte-for-byte on the hit set for any pattern and input:
+//! 三个后端共享同一条精确的 `regex` 命中上报路径，因此任意模式集/任意输入
+//! 下命中集合逐字节一致：
 //!
-//! - `mvs` (default): a Glushkov bit-parallel NFA with a literal prefilter;
-//! - `engine`: a Teddy-style multi-literal prefilter plus neighborhood-window
-//!   verification;
-//! - `per_pattern`: per-pattern matching with the `regex` crate (RE2 semantics, no
-//!   backtracking), the correctness oracle and the performance baseline.
+//! - `mvs`（默认）：Glushkov 位并行 NFA + 字面量预过滤；
+//! - `engine`：Teddy 风格多字面量预过滤 + 邻域窗口验证；
+//! - `per_pattern`：逐条 `regex` 匹配（RE2 语义，无回溯），正确性 oracle
+//!   与性能基线。
 //!
-//! # Example
+//! # 示例
 //!
 //! ```
 //! use minirehs::{Group, Options};

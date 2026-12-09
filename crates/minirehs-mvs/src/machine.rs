@@ -1,11 +1,10 @@
-//! The mvs machine codec: encodes/decodes the compiled machine state into the
-//! opaque machine blob the `.rehs` image carries, and rebuilds a plan from it.
+//! mvs 机器编解码器：把编译机器态编/解码为 `.rehs` 镜像携带的不透明
+//! 机器 blob，并从中重建计划。
 //!
-//! The blob holds everything a load recovers from the image: each pattern's
-//! optional Glushkov bit-parallel NFA, its normalized required literals, and
-//! its text anchors. It intentionally holds no regex-matcher or prefilter
-//! state — those are rebuilt at load (the matcher is a dependency black box,
-//! the Aho-Corasick prefilter is rebuilt cheaply from the literals).
+//! blob 保存加载从镜像恢复的全部内容：每条模式可选的 Glushkov 位并行
+//! NFA、归一化后的必需字面量、文本锚点。它有意不保存 regex 匹配器或
+//! 预过滤状态——那些在加载时重建（匹配器是依赖黑盒，Aho-Corasick 预
+//! 过滤可由字面量廉价重建）。
 
 use std::sync::Arc;
 
@@ -15,7 +14,7 @@ use crate::nfa::Nfa;
 use crate::pattern::Pattern;
 use crate::plan::{MvsPlan, build_prefilter, prefix_flags};
 
-/// Encodes `patterns` into the machine blob.
+/// 把 `patterns` 编码为机器 blob。
 pub fn encode(patterns: &[Pattern]) -> Vec<u8> {
   let mut w = Writer::new();
   for pattern in patterns {
@@ -24,9 +23,9 @@ pub fn encode(patterns: &[Pattern]) -> Vec<u8> {
   w.into_inner()
 }
 
-/// Decodes the machine blob back into compiled pattern states.
+/// 把机器 blob 解码回编译后的模式状态。
 ///
-/// Returns `None` when the blob is truncated or malformed (a corrupt image).
+/// blob 截断或格式错误（损坏镜像）时返回 `None`。
 pub fn decode(buf: &[u8]) -> Option<Vec<Pattern>> {
   let mut r = Reader::new(buf);
   let mut out = Vec::new();
@@ -152,14 +151,12 @@ fn read_words(r: &mut Reader, n: usize) -> Option<Vec<u64>> {
   Some(out)
 }
 
-/// Rebuilds an mvs plan from an image machine blob and its expressions.
+/// 从镜像机器 blob 及其表达式重建 mvs 计划。
 ///
-/// The expensive pure-Rust analysis (the Glushkov NFA, literal extraction and
-/// anchoring) comes from the blob; only the shared regex matcher and the
-/// Aho-Corasick prefilter are rebuilt (the matcher is a dependency black box,
-/// the prefilter is cheap to rebuild from the literals). Returns `Err` with a
-/// message when the blob is truncated/malformed or the matcher cannot be
-/// rebuilt.
+/// 昂贵的纯 Rust 分析（Glushkov NFA、字面量提取与锚定）来自 blob；只
+/// 重建共享 regex 匹配器与 Aho-Corasick 预过滤（匹配器是依赖黑盒，预
+/// 过滤可由字面量廉价重建）。blob 截断/格式错误、或匹配器无法重建时
+/// 返回带消息的 `Err`。
 pub fn load_machines(
   patterns: &[String],
   case_insensitive: bool,

@@ -1,8 +1,8 @@
-//! Unit tests of the mvs backend building blocks.
+//! mvs 后端构建块的单元测试。
 //!
-//! The NFA existence scan is checked against the `regex` crate (the same
-//! engine the per_pattern oracle uses) on a battery of pattern/input pairs.
-//! Patterns the lean NFA cannot express are separately pinned to degrade.
+//! NFA 存在性扫描用一组模式/输入对对照 `regex` crate（per_pattern
+//! oracle 所用的同一引擎）校验。精简 NFA 无法表达的模式另行钉死为
+//! 必须降级。
 
 use regex::Regex;
 use regex_syntax::ParserBuilder;
@@ -11,7 +11,7 @@ use crate::exists::exists;
 use crate::nfa::build;
 use crate::pattern::MAX_POSITIONS;
 
-/// Compiles `expression` to an NFA, or `None` when it degrades.
+/// 把 `expression` 编译为 NFA；降级时返回 `None`。
 fn nfa_for(
   expression: &str,
   case_insensitive: bool,
@@ -27,8 +27,8 @@ fn nfa_for(
   build(&hir, MAX_POSITIONS)
 }
 
-/// The pattern must compile to an NFA and its existence must equal the
-/// `regex` crate's `is_match` on every input.
+/// 模式必须能编译为 NFA，且其存在性在所有输入上等于 `regex`
+/// crate 的 `is_match`。
 fn check_existence(expression: &str, flags: (bool, bool, bool), inputs: &[&str]) {
   let (ci, da, ml) = flags;
   let nfa = nfa_for(expression, ci, da, ml)
@@ -104,8 +104,8 @@ fn alternation_and_repetition() {
 
 #[test]
 fn text_anchors() {
-  // Absolute text anchors (\A/\z and the non-multiline ^/$) are handled by
-  // the NFA itself; line anchors (multiline ^/$) degrade to the fallback.
+  // 绝对文本锚点（\A/\z 与非 multiline 的 ^/$）由 NFA 自身处理；
+  // 行锚点（multiline ^/$）降级到兜底匹配器。
   let inputs = ["user admin", "admin", "xadmin", "adminx", "user", "u", ""];
   check_existence("^user", (false, false, false), &inputs);
   check_existence("admin$", (false, false, false), &inputs);
@@ -126,14 +126,14 @@ fn case_insensitive_dot_all() {
 
 #[test]
 fn unsupported_constructs_degrade() {
-  // Word boundaries, pure anchors, nullable roots, `^$` (empty core) and
-  // huge expansions all degrade to the shared per-pattern matcher.
+  // 词边界、纯锚点、可空根、`^$`（空核心）与超大展开都降级到
+  // 共享逐条匹配器。
   for expression in [r"\bfoo\b", "a\\b", "^", "$", "^$", "x*", "a?", "a{100000}"] {
     let nfa = nfa_for(expression, false, false, false);
     assert!(nfa.is_none(), "{expression:?} should degrade, got an NFA");
   }
-  // Line anchors degrade only under multiline (a line anchor is not expressible
-  // in the NFA, which handles absolute text anchors only).
+  // 行锚点只在 multiline 下降级（NFA 无法表达行锚点，它只处理
+  // 绝对文本锚点）。
   for expression in ["^m", "end$", "^m.*end$"] {
     let nfa = nfa_for(expression, false, false, true);
     assert!(

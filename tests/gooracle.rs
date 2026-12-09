@@ -1,21 +1,21 @@
-//! Differential test against the Go upstream (yaklang/minirehs) stdlib backend.
+//! 针对 Go 上游（yaklang/minirehs）stdlib 后端的差分测试。
 //!
-//! `gooracle_data.rs` holds expected hits generated from the Go upstream
-//! `BuildGroup` + `Find`/`MatchedIndexes`/`MatchedPatterns`/`Count` with
-//! `WithGroupBackend("stdlib")`, produced by a local-only driver that is not
-//! part of this repository. This test re-runs the same cases through the
-//! Rust per_pattern backend and requires byte-for-byte identical hit sets
-//! (pattern index, from, to, value, dedup order and counts).
+//! `gooracle_data.rs` 保存由 Go 上游 `BuildGroup` +
+//! `Find`/`MatchedIndexes`/`MatchedPatterns`/`Count` 配合
+//! `WithGroupBackend("stdlib")` 生成的期望命中，生成脚本是本机专用、
+//! 不在本仓库内的 driver。本测试把相同用例在 Rust per_pattern 后端
+//! 上重跑一次，要求命中集逐字节一致（模式序号、from、to、value、
+//! 去重顺序与计数）。
 //!
-//! Regenerating the expected data requires the Go upstream checkout and is
-//! intentionally not part of `cargo test`.
+//! 重新生成期望数据需要 Go 上游 checkout，因此刻意不纳入
+//! `cargo test`。
 
 mod gooracle_data;
 
 use gooracle_data::{CASES, Case};
 use minirehs::{Backend, Group, Options};
 
-/// One runnable case: name, patterns, input and group options.
+/// 一个可运行用例：名称、模式、输入与 group 选项。
 type Runner = (
   &'static str,
   &'static [&'static str],

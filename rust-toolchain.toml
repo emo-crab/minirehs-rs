@@ -2,4 +2,4 @@
 channel = "stable"
 components = ["rustfmt", "clippy"]
 
-#https://rust-lang.github.io/rustup/overrides.html
+# 参考 https://rust-lang.github.io/rustup/overrides.html

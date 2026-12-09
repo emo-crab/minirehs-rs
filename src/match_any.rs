@@ -1,10 +1,10 @@
 use crate::errors::Result;
 use crate::{Group, Options};
 
-/// One-shot existence check: whether any of `patterns` hits in `data`.
+/// 一次性存在性检查：`patterns` 中是否有任何一条在 `data` 中命中。
 ///
-/// Compiles a temporary existence-only group, scans, then drops it. Use
-/// [`Group::build`] instead when the same rule set is scanned repeatedly.
+/// 编译一个临时的仅存在性 group，扫描后丢弃。同一规则集要反复扫描
+/// 时请改用 [`Group::build`]。
 pub fn match_any(patterns: impl IntoIterator<Item = impl AsRef<str>>, data: &str) -> Result<bool> {
   let group = Group::build(patterns, Options::new().existence_only(true))?;
   Ok(group.match_any(data))

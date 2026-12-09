@@ -1,37 +1,33 @@
-//! A Teddy-style bit-parallel multi-literal filter.
+//! Teddy 风格位并行多字面量过滤器。
 //!
-//! Every literal is grouped by its byte length. For each group a set of
-//! 256-entry tables is built, one table per byte position of the literal:
-//! `tables[j][b]` is a 64-bit mask whose `k`-th bit is set when the group's
-//! `k`-th literal has byte `b` at position `j`. A scan walks the input with one
-//! sliding window per group; a position is a literal hit (for the group) when
-//! every byte position of the window matches the corresponding table for the
-//! window's byte:
+//! 每个字面量按其字节长度分组。每组构建一组 256 项表，字面量的每个
+//! 字节位置一张表：`tables[j][b]` 是一个 64 位掩码，当组内第 `k` 个
+//! 字面量在位置 `j` 上有字节 `b` 时置第 `k` 位。扫描按每组一个滑动
+//! 窗口遍历输入；窗口在每个字节位置都与对应表匹配时，该位置就是
+//! （该组的）字面量命中：
 //!
 //! ```text
 //! hits = AND over j of tables[j][window_byte(j)]
 //! ```
 //!
-//! The result is exact (no false positives, no false negatives) and word-
-//! parallel across the literals in a group. It is a pure-Rust u64 bit-parallel
-//! implementation with no FFI; the scalar Aho-Corasick path (`aho.rs`) is a
-//! separate reference executor over the same literal set.
+//! 结果是精确的（无虚报、无漏报），且组内字面量按字并行。这是纯 Rust
+//! u64 位并行实现，无 FFI；标量 Aho-Corasick 路径（`aho.rs`）是同一
+//! 字面量集上的另一个参考执行器。
 //!
-//! A group renumbers its own literals from zero (the bit index), so it also
-//! records the global literal id of each member; a hit reports
-//! `ids[bit]`, not the bit itself.
+//! 组内字面量从零重新编号（位索引），因此组还记录每个成员的全球字面量
+//! id；命中的上报是 `ids[bit]`，而不是位本身。
 
-/// The maximum number of literals one length group can hold (one per bit).
+/// 一个长度组最多容纳的字面量数（每位一个）。
 const GROUP_CAPACITY: usize = 64;
 
-/// One length group's tables and member ids.
+/// 一个长度组的表族与成员 id。
 #[derive(Clone)]
 struct Group {
-  /// The literal length this group scans.
+  /// 本组扫描的字面量长度。
   len: usize,
-  /// The global literal id of each member, indexed by bit position.
+  /// 每个成员的全球字面量 id，按位位置索引。
   ids: Vec<usize>,
-  /// One 256-entry table per byte position of the literal.
+  /// 字面量的每个字节位置一张 256 项表。
   tables: Vec<[u64; 256]>,
 }
 
@@ -44,7 +40,7 @@ impl Group {
     }
   }
 
-  /// Adds literal `lit` (global id `id`) as this group's next member.
+  /// 把字面量 `lit`（全球 id `id`）加为本组下一个成员。
   fn push(&mut self, id: usize, lit: &[u8]) {
     debug_assert_eq!(lit.len(), self.len);
     let bit = 1u64 << self.ids.len();
@@ -55,13 +51,12 @@ impl Group {
   }
 }
 
-/// The compiled multi-literal filter, split into length groups.
+/// 编译后的多字面量过滤器，按长度分组。
 #[derive(Clone)]
 pub(crate) struct Teddy {
   groups: Vec<Group>,
-  /// OR of every group's first-byte table: a position whose byte is not in
-  /// this mask cannot start any literal, so it is skipped without touching the
-  /// groups. `0` everywhere when the filter holds no literal.
+  /// 各组首字节表的 OR：字节不在此掩码中的位置不可能开始任何字面量，
+  /// 跳过它而无需触及各组。过滤器不含字面量时全为 `0`。
   first_byte: [u64; 256],
 }
 
@@ -75,13 +70,12 @@ impl Default for Teddy {
 }
 
 impl Teddy {
-  /// Builds the filter over `literals` (already de-duplicated and normalized).
+  /// 在 `literals`（已去重并归一化）上构建过滤器。
   ///
-  /// Returns an empty filter when there is no literal. Literals are bucketed
-  /// by length; a length with more than `GROUP_CAPACITY` literals is split
-  /// across several groups (each holding a distinct set of literals), which
-  /// preserves exactness because every literal still appears in exactly one
-  /// table set and its global id is carried by its group.
+  /// 没有字面量时返回空过滤器。字面量按长度分桶；某长度的字面量超过
+  /// `GROUP_CAPACITY` 时拆到多个组（每组持有一组互不相交的字面量），
+  /// 这保持精确性，因为每个字面量仍然恰好出现在一个表集中，其全球 id
+  /// 由所在组携带。
   pub(crate) fn build(literals: &[Vec<u8>]) -> Self {
     if literals.is_empty() {
       return Self::default();
@@ -110,17 +104,16 @@ impl Teddy {
     Self { groups, first_byte }
   }
 
-  /// Scans `data`, invoking `on_hit(global_lit_id, start)` once per literal
-  /// occurrence (overlapping occurrences all reported).
+  /// 扫描 `data`，每个字面量出现调用一次 `on_hit(全球字面量 id, start)`
+  /// （重叠出现全部报告）。
   ///
-  /// `on_hit` may return `false` to stop the scan early.
+  /// `on_hit` 可返回 `false` 提前终止扫描。
   pub(crate) fn scan(&self, data: &str, mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
     let bytes = data.as_bytes();
     let n = bytes.len();
     for i in 0..n {
-      // Quick-check: skip positions that no group's literal can start at
-      // (the common case), so the cost tracks the number of matches rather
-      // than the input length times the number of groups.
+      // 快速检查：跳过任何组的字面量都不可能起始的位置（常见情况），
+      // 使开销跟随匹配数，而不是输入长度乘以组数。
       if self.first_byte[bytes[i] as usize] == 0 {
         continue;
       }
@@ -128,16 +121,16 @@ impl Teddy {
         if i + group.len > n {
           continue;
         }
-        // Start from this group's first-byte table (non-zero only when some
-        // group literal has that byte at position 0).
+        // 从本组首字节表开始（仅当某组字面量在位置 0 上有该字节
+        // 时才非零）。
         let mut mask: u64 = group.tables[0][bytes[i] as usize];
         if mask == 0 {
           continue;
         }
         for j in 1..group.len {
           mask &= group.tables[j][bytes[i + j] as usize];
-          // Short-circuit: once no group literal can match at this position
-          // the remaining byte positions cannot revive it, so stop early.
+          // 短路：一旦没有任何组字面量能在该位置匹配，剩余字节位置
+          // 无法使其复活，提前停止。
           if mask == 0 {
             break;
           }
@@ -190,8 +183,7 @@ mod tests {
 
   #[test]
   fn exact_and_overlapping() {
-    // Mixed lengths so the group id mapping is exercised (a group's bit is not
-    // the global id).
+    // 混合长度，以覆盖组 id 映射（组内位不是全球 id）。
     let lits: Vec<Vec<u8>> = ["ab", "ba", "a", "abc", "abcabc"]
       .iter()
       .map(|s| s.as_bytes().to_vec())
@@ -208,7 +200,7 @@ mod tests {
 
   #[test]
   fn capacity_split_preserves_ids() {
-    // Force a length group beyond 64 literals to exercise the split path.
+    // 强制某长度组超过 64 个字面量，以覆盖拆分路径。
     let mut lits: Vec<Vec<u8>> = Vec::new();
     for i in 0..70u32 {
       lits.push(vec![b'a', b'b', b'c', (i % 26) as u8 + b'a']);

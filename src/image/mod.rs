@@ -1,21 +1,18 @@
-//! The `.rehs` compile-image API: a versioned, CRC-checked, deflated
-//! container of the compiled machine state.
+//! `.rehs` 编译镜像 API：版本化、CRC 校验、deflate 压缩的编译机器态容器。
 //!
-//! The image holds the compiled *machine* state (each backend's NFA / literal
-//! / window data, plus the pattern expressions verbatim) but not the shared
-//! regex matcher — that is a dependency black box with no stable
-//! serialization and is rebuilt on load, which is a small fraction of the
-//! compile cost. The disk cache keys a file by the compile-input identity so
-//! a hit skips the pure-Rust analysis entirely.
+//! 镜像保存编译后的*机器*态（各后端的 NFA / 字面量 / 窗口数据，外加逐字
+//! 保留的模式表达式），但不保存共享 regex 匹配器——那是无稳定序列化的
+//! 依赖黑盒，加载时重建，其成本只占编译成本的一小部分。磁盘缓存以编译
+//! 输入 identity 为文件名，命中即完全跳过纯 Rust 分析。
 //!
-//! The byte layout is documented in `IMAGE_FORMAT.md`.
+//! 字节布局见 `IMAGE_FORMAT.md`。
 
 pub(crate) mod cache;
 pub(crate) mod format;
 
 use crate::errors::{Error, Result};
 
-/// Encodes a header, machine blob and expressions into a full `.rehs` image.
+/// 把头部、机器 blob 与表达式编码为完整 `.rehs` 镜像。
 pub(crate) fn encode(
   header: &format::Header,
   machines: &[u8],
@@ -30,10 +27,10 @@ pub(crate) fn encode(
   Ok(out)
 }
 
-/// Decodes a full `.rehs` image into its header, expressions and machine blob.
+/// 把完整 `.rehs` 镜像解码为头部、表达式与机器 blob。
 ///
-/// Validates the size, magic, version and CRC, then inflates and unframes the
-/// payload. A corrupt or incompatible image is an explicit error.
+/// 校验尺寸、magic、版本与 CRC，然后解压并解帧 payload。损坏或
+/// 不兼容的镜像是显式错误。
 pub(crate) fn decode(data: &[u8]) -> Result<(format::Header, Vec<String>, Vec<u8>)> {
   if data.len() < format::HEADER_SIZE + 4 {
     return Err(Error::ImageCorrupt {
@@ -54,13 +51,12 @@ pub(crate) fn decode(data: &[u8]) -> Result<(format::Header, Vec<String>, Vec<u8
   Ok((header, patterns, machines))
 }
 
-/// A cheap integrity check: size, magic, version, backend tag and CRC.
+/// 廉价的完整性检查：尺寸、magic、版本、后端标签与 CRC。
 ///
-/// Unlike [`decode`], this does not inflate or unframe the payload, so it is
-/// fast enough to run on every cache read to decide whether a present entry
-/// is worth loading (a corrupt entry is dropped and the caller recompiles).
-/// A `true` result means the entry is *structurally* sound; the full decode
-/// (identity, lengths, machine blob) still happens in `load_image`.
+/// 与 [`decode`] 不同，这里不解压、不解帧 payload，因此足够快，可以在
+/// 每次缓存读取时运行，以判断现存条目是否值得加载（损坏条目被丢弃，
+/// 调用方重新编译）。`true` 表示条目*结构*上完好；完整解码（identity、
+/// 长度、机器 blob）仍发生在 `load_image`。
 pub(crate) fn cheap_valid(data: &[u8]) -> bool {
   if data.len() < format::HEADER_SIZE + 4 {
     return false;
@@ -83,8 +79,8 @@ pub(crate) fn cheap_valid(data: &[u8]) -> bool {
   format::crc32(body) == crc
 }
 
-/// Frames `machines` and `patterns` into the payload bytes:
-/// `u64 machine_len | machine_blob | per pattern: u32 expr_len | expr bytes`.
+/// 把 `machines` 与 `patterns` 帧化为 payload 字节：
+/// `u64 machine_len | machine_blob | 逐模式: u32 expr_len | expr 字节`。
 fn frame(machines: &[u8], patterns: &[String]) -> Vec<u8> {
   let mut w = minirehs_per_pattern::Writer::new();
   w.u64(machines.len() as u64);
@@ -95,8 +91,8 @@ fn frame(machines: &[u8], patterns: &[String]) -> Vec<u8> {
   w.into_inner()
 }
 
-/// Reads the payload bytes, or an [`Error::ImageCorrupt`] when the payload is
-/// truncated, malformed, or longer than its header claims.
+/// 读取 payload 字节；payload 截断、格式错误、或比头部声明更长时返回
+/// [`Error::ImageCorrupt`]。
 fn unframe(buf: &[u8], n_patterns: usize) -> Result<(Vec<String>, Vec<u8>)> {
   let mut r = minirehs_per_pattern::Reader::new(buf);
   let machine_len = r.u64().ok_or_else(|| corrupt("machine length"))? as usize;
