@@ -1,4 +1,4 @@
-use regex::Regex;
+use regex::bytes::Regex;
 use std::sync::Arc;
 
 use crate::errors::PerPatternError;
@@ -20,8 +20,11 @@ pub struct Hit {
 
 /// per_pattern 后端编译后的 group：每条模式一个已编译 regex。
 ///
-/// regex 以 `Arc` 共享：编译机器在构建期一次性分配，供任意多个
-/// 并发扫描只读复用。
+/// 匹配器以字节语义（`regex::bytes::Regex`）编译：非法 UTF-8 字节按
+/// Go `regexp` 字节模式一致地解码为替换字符，使 `&[u8]` 入口与 Go
+/// oracle 逐字节一致；`&str` 入口在合法 UTF-8 上与字节路径完全等价。
+/// regex 以 `Arc` 共享：编译机器在构建期一次性分配，供任意多个并发
+/// 扫描只读复用。
 #[derive(Clone)]
 pub struct Plan {
   patterns: Vec<Arc<Regex>>,
@@ -31,6 +34,11 @@ pub struct Plan {
 impl Plan {
   /// 判断 `index` 处模式是否在 `data` 中任意位置匹配。
   pub fn is_match_at(&self, index: usize, data: &str) -> bool {
+    self.patterns[index].is_match(data.as_bytes())
+  }
+
+  /// 判断 `index` 处模式是否在字节 `data` 中任意位置匹配。
+  pub fn is_match_at_bytes(&self, index: usize, data: &[u8]) -> bool {
     self.patterns[index].is_match(data)
   }
 
@@ -57,13 +65,13 @@ impl Plan {
   }
 }
 
-/// Go `regexp` 非重叠全匹配循环，字节偏移版。
+/// 单个匹配器上的 Go `regexp` 非重叠全匹配循环（字节语义）。
 ///
-/// `find_iter` 与它在边界上有一处不同：当模式可匹配空串时，Go 会
-/// 在输入末尾报告最后一个空匹配；Go 还会跳过起点恰好落在上一个
-/// 匹配结束处的空匹配（Rust 不跳过）。循环按 1:1 复刻，使 per_pattern
-/// 后端在任意输入（含空匹配）上都与 Go oracle 逐字节一致。
-fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
+/// 与 Go `regexp` 字节模式在边界上 1:1 一致：空匹配处按一个字节前进，
+/// 且跳过起点恰好落在上一个匹配结束处的空匹配；输入末尾额外报告最后一个
+/// 空匹配。`&str` 入口在合法 UTF-8 上与其历史 rune 前进行为等价（无
+/// 空匹配规则时完全相同）。
+fn go_find_all_bytes(re: &Regex, data: &[u8], out: &mut Vec<(usize, usize)>) {
   let end = data.len();
   let mut pos = 0usize;
   let mut prev_match_end: Option<usize> = None;
@@ -78,12 +86,8 @@ fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
     }
     prev_match_end = Some(to);
     if empty {
-      // Go 在空匹配处按一个 rune 宽度前进；输入末尾终止循环。
-      pos = if pos >= end {
-        end + 1
-      } else {
-        pos + data[pos..].chars().next().map_or(1, |c| c.len_utf8())
-      };
+      // Go 字节模式在空匹配处按一个字节前进；输入末尾终止循环。
+      pos = if pos >= end { end + 1 } else { pos + 1 };
     } else {
       pos = to;
     }
@@ -94,15 +98,27 @@ fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
 ///
 /// 按输入顺序逐模式发出命中，单条模式的命中按偏移升序。`existence_only`
 /// 模式下命中模式恰好产出一条无偏移哨兵命中；否则每条命中携带精确的
-/// `[from, to)` 区间。
-///
-/// `handler` 请求提前终止时返回 `false`。
+/// `[from, to)` 区间。`handler` 请求提前终止时返回 `false`。
 pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
-  let exists = plan
-    .patterns
-    .iter()
-    .map(|re| re.is_match(data))
-    .collect::<Vec<_>>();
+  run_bytes(plan, data.as_bytes(), handler)
+}
+
+/// [`run`] 的字节入口：在 `&[u8]` 上扫描（非法 UTF-8 字节按 Go `regexp`
+/// 字节模式解码）。其余语义与 [`run`] 相同。
+pub fn run_bytes(plan: &Plan, data: &[u8], handler: &mut dyn FnMut(Hit) -> bool) -> bool {
+  // 仅存在性模式需要先行整段 `is_match`（它本身就是存在性判定）；
+  // 精确模式直接跑全匹配循环（候选=全部模式，一次整段扫描而非
+  // 存在性预检 + 全匹配两次）。
+  let exists = if plan.existence_only {
+    // 存在性用 find 快路径（与 is_match 判定相同，实测更快）。
+    plan
+      .patterns
+      .iter()
+      .map(|re| re.find(data).is_some())
+      .collect::<Vec<_>>()
+  } else {
+    vec![true; plan.patterns.len()]
+  };
   for (pattern, re) in plan.patterns.iter().enumerate() {
     if !exists[pattern] {
       continue;
@@ -118,7 +134,7 @@ pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> boo
       continue;
     }
     let mut spans = Vec::new();
-    go_find_all(re, data, &mut spans);
+    go_find_all_bytes(re, data, &mut spans);
     for (from, to) in spans {
       if !handler(Hit {
         pattern,
@@ -135,9 +151,24 @@ pub fn run(plan: &Plan, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> boo
 /// `index` 处模式在 `data` 上的全部命中，按偏移升序（Go `regexp` 非重叠
 /// 全匹配语义）。
 pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
-  if !plan.is_match_at(index, data) {
+  find_hits_bytes(plan, index, data.as_bytes())
+}
+
+/// [`find_hits`] 的字节入口。
+pub fn find_hits_bytes(plan: &Plan, index: usize, data: &[u8]) -> Vec<Hit> {
+  if !plan.patterns[index].is_match(data) {
     return Vec::new();
   }
+  find_all_hits_bytes(plan, index, data)
+}
+
+/// `index` 处模式在 `data` 上的全部命中，不做存在性预检。
+///
+/// 与 [`find_hits_bytes`] 结果相同，但省去先行的整段 `is_match` 扫描。
+/// 供预过滤后端（mvs / engine）的验证路径使用：候选模式已经过预过滤，
+/// 直接跑全匹配循环，命中即报、未命中返回空（一次整段扫描而非两次）。
+/// `existence_only` 计划下与 [`find_hits_bytes`] 一致地返回哨兵命中。
+pub fn find_all_hits_bytes(plan: &Plan, index: usize, data: &[u8]) -> Vec<Hit> {
   if plan.existence_only {
     return vec![Hit {
       pattern: index,
@@ -147,7 +178,7 @@ pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
   }
   let re = &plan.patterns[index];
   let mut spans = Vec::new();
-  go_find_all(re, data, &mut spans);
+  go_find_all_bytes(re, data, &mut spans);
   spans
     .into_iter()
     .map(|(from, to)| Hit {
@@ -160,5 +191,15 @@ pub fn find_hits(plan: &Plan, index: usize, data: &str) -> Vec<Hit> {
 
 /// `index` 处模式是否在 `data` 中任意位置匹配。
 pub fn is_match(plan: &Plan, index: usize, data: &str) -> bool {
-  plan.is_match_at(index, data)
+  plan.patterns[index].is_match(data.as_bytes())
+}
+
+/// `index` 处模式是否在字节 `data` 中任意位置匹配（存在性）。
+///
+/// 用 `find(..).is_some()` 而非 `is_match`：两者判定完全相同，但
+/// `regex` crate 在 1.13 上 `find` 路径实测显著快于 `is_match`
+/// （MITM 81 规则 x 全量语料约 1.8x，见 RUNTIME_PERFORMANCE.md「对比
+/// Go 上游」节的成本分解）。
+pub fn has_match_bytes(plan: &Plan, index: usize, data: &[u8]) -> bool {
+  plan.patterns[index].find(data).is_some()
 }

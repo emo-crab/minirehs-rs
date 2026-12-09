@@ -1,27 +1,23 @@
-//! minirehs 的 mvs 后端：Glushkov 位并行 NFA + 字面量预过滤。
+//! minirehs 的 mvs 后端：字面量预过滤 + 共享 `regex` 匹配器验证。
 //!
-//! 每条模式编译为 rune 级 Glushkov（位置）自动机的位并行形式。必需
-//! 字面量喂给 group 级 Aho-Corasick 预过滤，因此模式只在其字面量
-//! 实际出现的位置被验证（没有可用字面量的模式则每次扫描都验证）。
+//! 每条模式分析出必需字面量（OR 语义）喂给 group 级 Aho-Corasick
+//! 预过滤：模式只在其字面量实际出现（或本身常驻）时，才交给共享
+//! `regex` 匹配器验证；没有可用字面量的模式每次扫描都验证。
 //!
 //! 两种上报模式与 Go 上游对应：
-//! - 仅存在性：NFA 以纯位并行运算判定存在性，报告哨兵命中
-//!   （`from`/`to` 为 `None`）；
-//! - 精确偏移：命中区间来自共享的 `regex` 匹配器，因此命中集合与
-//!   per_pattern oracle 构造上逐字节一致。
+//! - 仅存在性：匹配器判定存在，报告哨兵命中（`from`/`to` 为 `None`）；
+//! - 精确偏移：命中区间来自同一匹配器（与 per_pattern oracle 同一
+//!   引擎），命中集合构造上逐字节一致。
 //!
-//! 精简 NFA 无法表达的模式（词边界、非顶层断言、超大展开）降级到
-//! 共享逐条匹配器并变为常驻；这绝不改变哪些模式命中。
+//! 匹配器按字节语义编译（`regex::bytes::Regex`）：非法 UTF-8 字节按
+//! Go `regexp` 字节模式解码，`&[u8]` 入口与 Go oracle 逐字节一致。
 
 mod errors;
-mod exists;
 mod literal;
 mod machine;
-mod nfa;
-mod nfa_alphabet;
-mod nfa_build;
 mod pattern;
 mod plan;
+mod prefilter;
 
 #[cfg(test)]
 mod tests;

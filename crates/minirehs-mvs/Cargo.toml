@@ -1,6 +1,6 @@
 [package]
 name = "minirehs-mvs"
-description = "mvs backend of minirehs: Glushkov bit-parallel NFA with a literal prefilter, existence fast-path and precise offsets."
+description = "mvs backend of minirehs: literal prefilter (Aho-Corasick) with shared regex matcher verification, neighborhood windows, existence fast-path and precise offsets."
 version = "0.1.0"
 authors = ["root@kali-team.cn"]
 edition = "2024"

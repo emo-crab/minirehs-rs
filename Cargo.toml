@@ -56,6 +56,10 @@ harness = false
 name = "per_pattern_baseline"
 harness = false
 
+[[bench]]
+name = "go_compare"
+harness = false
+
 [[example]]
 name = "rehs-image"
 path = "examples/rehs-image/src/main.rs"

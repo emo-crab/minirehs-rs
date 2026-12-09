@@ -108,8 +108,8 @@ impl Teddy {
   /// （重叠出现全部报告）。
   ///
   /// `on_hit` 可返回 `false` 提前终止扫描。
-  pub(crate) fn scan(&self, data: &str, mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
-    let bytes = data.as_bytes();
+  pub(crate) fn scan(&self, data: &[u8], mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
+    let bytes = data;
     let n = bytes.len();
     for i in 0..n {
       // 快速检查：跳过任何组的字面量都不可能起始的位置（常见情况），
@@ -157,7 +157,7 @@ mod tests {
 
   fn hits(t: &Teddy, data: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
-    t.scan(data, |id, start| {
+    t.scan(data.as_bytes(), |id, start| {
       out.push((id, start));
       true
     });

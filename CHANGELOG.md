@@ -6,6 +6,19 @@
 
 ### Changed
 
+- M7: `mvs` backend reworked for the Go-upstream benchmark — the Glushkov
+  bit-parallel NFA verification path was removed (measured ~4.4× slower than
+  the shared `regex` matcher) and replaced with Aho-Corasick required-literal
+  prefiltering plus shared-`regex`-matcher verification in a per-pattern
+  neighborhood window. A byte (`&[u8]`) scan entry was added to `Group` /
+  `MvsPlan` (`match_any_bytes` / `find_bytes` / `matched_indexes_bytes` /
+  `count_bytes` / `scan_bytes`) so the benchmark scans identical bytes on
+  both engines. Existence verification now uses a `find(..).is_some()`
+  fast path (measured ~1.8× faster than `is_match` in `regex 1.13.2`) in
+  both mvs and the per_pattern existence path. The mvs image machine blob
+  changed form (literals + anchors + window, no NFA), so the image format
+  bumped 1 → 2 (`IMAGE_FORMAT.md`); older images are refused, not guessed at.
+
 - Backend rename `stdlib` → `per_pattern` (pure rename, zero behavior change):
   `Backend::Stdlib` → `Backend::PerPattern`, `StdlibError` →
   `PerPatternError`, crate `minirehs-stdlib` → `minirehs-per-pattern` (lib
@@ -19,6 +32,19 @@
 
 ### Added
 
+- M7: Go-upstream benchmark comparison (`benches/go_compare.rs`) over the
+  two-side-compilable intersection rule sets (MITM 81, GetRequest 4265) and
+  Go-sourced payloads, three semantics (`match_any` early-exit existence /
+  `exist` report-all existence / `located` precise offsets) and two
+  profiles (`--profile test` / `--profile release`), plus compile time.
+  Headline (`--profile test`): Rust mvs beats Go mvs on the primary
+  `match_any` caliber (2.24×, release 1.83×) and on `exist` (1.60× / 1.43×)
+  and `located` (5.34× / 4.67×). `tests/godiff.rs` is the Go-stdlib (RE2)
+  hit-set differential over the 81 rules × full corpus (byte-identical on
+  valid UTF-8; rules 26/70 diverge only on invalid UTF-8 — a RE2-vs-`regex`
+  engine difference, documented). Full tables, the honest slower-than-Go
+  note on the `located` GetRequest/synth tiers, and repro commands are in
+  `RUNTIME_PERFORMANCE.md` (「对比 Go 上游」 section).
 - M5: README rewrite (template-free) and the per-pattern regex baseline
   benchmark
   - README rewritten from the M1-M4 deliverables: intro, backends table,

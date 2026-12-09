@@ -146,6 +146,16 @@ impl ScanPlan for MvsPlanWrapper {
     })
   }
 
+  fn scan_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Match) -> bool) -> bool {
+    self.plan.scan_bytes(data, &mut |hit| {
+      handler(Match {
+        pattern: hit.pattern,
+        from: hit.from,
+        to: hit.to,
+      })
+    })
+  }
+
   fn machines(&self) -> Option<Vec<u8>> {
     Some(self.plan.machines())
   }
@@ -182,6 +192,16 @@ struct PerPatternPlan(Plan);
 impl ScanPlan for PerPatternPlan {
   fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool {
     minirehs_per_pattern::run(&self.0, data, &mut |hit| {
+      handler(Match {
+        pattern: hit.pattern,
+        from: hit.from,
+        to: hit.to,
+      })
+    })
+  }
+
+  fn scan_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Match) -> bool) -> bool {
+    minirehs_per_pattern::run_bytes(&self.0, data, &mut |hit| {
       handler(Match {
         pattern: hit.pattern,
         from: hit.from,

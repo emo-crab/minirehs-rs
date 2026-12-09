@@ -31,8 +31,9 @@
 ## 后端与降级
 
 - 默认后端 `mvs`；`Options::with_backend(Backend::{PerPattern,Engine})` 显式选择。
-- **mvs**：Glushkov 位并行 NFA + Aho-Corasick 字面量预过滤；存在性走纯位运算快路径，
-  精确偏移由共享 `regex` 匹配器在整段上报（与 per_pattern 逐字节一致）。
+- **mvs**：Aho-Corasick 字面量预过滤 + 共享 `regex` 匹配器邻域窗口验证；
+  规则只在其必需字面量命中（或本身常驻）时验证，可窗口化规则在字面量命中
+  周围的有界窗口内验证；命中由与 per_pattern 同一匹配器上报（逐字节一致）。
 - **engine**：Teddy 风格 u64 位并行多字面量预过滤（单趟、首字节快速过滤 + 逐字节短路）
   + 标量 Aho-Corasick 参考执行器（tier 3 兜底 / 跨路径差分 oracle）；有界宽度且无位置锚、
   无零宽断言、不可空匹配的规则只在字面量命中点邻域窗口内验证（邻域锚定），其余规则与

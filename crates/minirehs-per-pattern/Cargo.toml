@@ -11,4 +11,5 @@ name = "minirehs_per_pattern"
 
 [dependencies]
 regex = "1.13"
+regex-syntax = "0.8.12"
 thiserror = "2"

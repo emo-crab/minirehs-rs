@@ -31,6 +31,17 @@ pub(crate) trait ScanPlan: Send + Sync {
   /// `handler` 请求提前终止时返回 `false`，扫描完整跑完返回 `true`。
   fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool;
 
+  /// 在字节 `data` 上扫描（`&[u8]` 入口的运行时实现）。
+  ///
+  /// 默认实现委托 [`Self::scan`]（合法 UTF-8 时等价）。字节语义后端
+  /// （匹配器按 Go `regexp` 字节模式解码非法 UTF-8）覆写本方法。
+  fn scan_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Match) -> bool) -> bool {
+    match std::str::from_utf8(data) {
+      Ok(text) => self.scan(text, handler),
+      Err(_) => self.scan("", handler),
+    }
+  }
+
   /// 镜像机器 blob 形式的编译机器态；无法导出镜像的后端（per_pattern
   /// oracle）返回 `None`。
   fn machines(&self) -> Option<Vec<u8>>;

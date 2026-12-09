@@ -1,12 +1,11 @@
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use minirehs_per_pattern::{Hit, Plan as PerPatternPlan, find_hits, is_match};
+use minirehs_per_pattern::{Hit, Plan as PerPatternPlan, find_all_hits_bytes};
 
 use crate::build::build_plan;
 use crate::errors::EngineError;
-use crate::literals::ascii_lower_of;
 use crate::pattern::Pattern;
+use minirehs_per_pattern::ascii_lower;
 
 /// engine 后端的编译计划。
 ///
@@ -63,12 +62,26 @@ impl EnginePlan {
   /// 这是运行路径（tier 2）：Teddy 位并行预过滤定位候选，随后验证。
   /// `handler` 请求提前终止时返回 `false`。
   pub fn scan(&self, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
-    let prefilter_data = prefilter_text(self.case_insensitive, data);
+    self.scan_bytes(data.as_bytes(), handler)
+  }
+
+  /// 在字节 `data` 上扫描（`&[u8]` 入口）：字面量预过滤定位候选，再在
+  /// 邻域窗口内用共享 `regex` 匹配器验证。命中集合与 `&str` 入口在合法
+  /// UTF-8 上逐字节一致，非法 UTF-8 字节按 Go `regexp` 字节模式解码。
+  ///
+  /// `handler` 请求提前终止时返回 `false`。
+  pub fn scan_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Hit) -> bool) -> bool {
+    let owned_lower = if self.case_insensitive {
+      Some(ascii_lower(data))
+    } else {
+      None
+    };
+    let prefilter_data = owned_lower.as_deref().unwrap_or(data);
     let n = self.patterns.len();
     let mut had_hit = vec![false; n];
     let mut min_end = vec![None; n];
     let mut max_end = vec![None; n];
-    self.teddy.scan(&prefilter_data, |lit_id, start| {
+    self.teddy.scan(prefilter_data, |lit_id, start| {
       note_hit(
         self,
         lit_id,
@@ -88,13 +101,23 @@ impl EnginePlan {
   /// 输入必须转发与 [`EnginePlan::scan`] 相同的命中。验证与运行路径
   /// 共享。
   pub fn scan_scalar(&self, data: &str, handler: &mut dyn FnMut(Hit) -> bool) -> bool {
-    let prefilter_data = prefilter_text(self.case_insensitive, data);
+    self.scan_scalar_bytes(data.as_bytes(), handler)
+  }
+
+  /// [`scan_scalar`] 的字节入口。
+  pub fn scan_scalar_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Hit) -> bool) -> bool {
+    let owned_lower = if self.case_insensitive {
+      Some(ascii_lower(data))
+    } else {
+      None
+    };
+    let prefilter_data = owned_lower.as_deref().unwrap_or(data);
     let n = self.patterns.len();
     let mut had_hit = vec![false; n];
     let mut min_end = vec![None; n];
     let mut max_end = vec![None; n];
     if let Some(scalar) = &self.scalar {
-      scalar.scan(&prefilter_data, |lit_id, start| {
+      scalar.scan(prefilter_data, |lit_id, start| {
         note_hit(
           self,
           lit_id,
@@ -115,7 +138,7 @@ impl EnginePlan {
   /// `handler` 请求提前终止时返回 `false`。
   fn verify_all(
     &self,
-    data: &str,
+    data: &[u8],
     had_hit: &[bool],
     min_end: &[Option<usize>],
     max_end: &[Option<usize>],
@@ -154,7 +177,7 @@ impl EnginePlan {
     pattern: &Pattern,
     min_end: Option<usize>,
     max_end: Option<usize>,
-    data: &str,
+    data: &[u8],
     handler: &mut dyn FnMut(Hit) -> bool,
   ) -> Result<(), ()> {
     // 对可窗口化且有命中的模式，并集窗口
@@ -174,7 +197,7 @@ impl EnginePlan {
     };
     let window = &data[lo..hi];
     if self.report_location {
-      for hit in find_hits(&self.per_pattern, index, window) {
+      for hit in find_all_hits_bytes(&self.per_pattern, index, window) {
         // 精确模式恒上报字节偏移；`None` 兜底不可达，但保留它使
         // 偏移平移保持全函数。
         let (from, to) = match (hit.from, hit.to) {
@@ -191,7 +214,7 @@ impl EnginePlan {
       }
       return Ok(());
     }
-    if is_match(&self.per_pattern, index, window)
+    if self.per_pattern.is_match_at_bytes(index, window)
       && !handler(Hit {
         pattern: index,
         from: None,
@@ -238,16 +261,5 @@ fn note_hit(
       Some(cur) => Some(cur.max(end)),
       None => Some(end),
     };
-  }
-}
-
-/// 按 group 的大小写标志为 `data` 构建预过滤文本：大小写不敏感
-/// group 用 ASCII 小写化副本（长度保持，字节偏移仍有效），否则就是
-/// `data` 本身。
-fn prefilter_text<'a>(case_insensitive: bool, data: &'a str) -> Cow<'a, str> {
-  if case_insensitive {
-    Cow::Owned(ascii_lower_of(data))
-  } else {
-    Cow::Borrowed(data)
   }
 }

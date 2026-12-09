@@ -26,7 +26,7 @@ impl ScalarAc {
   /// （重叠出现全部报告）。
   ///
   /// `on_hit` 可返回 `false` 提前终止扫描。
-  pub(crate) fn scan(&self, data: &str, mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
+  pub(crate) fn scan(&self, data: &[u8], mut on_hit: impl FnMut(usize, usize) -> bool) -> bool {
     for mat in self.ac.find_overlapping_iter(data) {
       if !on_hit(mat.pattern().as_usize(), mat.start()) {
         return false;
@@ -51,7 +51,7 @@ mod tests {
 
   fn hits(ac: &ScalarAc, data: &str) -> BTreeSet<(usize, usize)> {
     let mut out = BTreeSet::new();
-    ac.scan(data, |id, start| {
+    ac.scan(data.as_bytes(), |id, start| {
       out.insert((id, start));
       true
     });

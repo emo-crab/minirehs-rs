@@ -26,8 +26,8 @@ release 档（opt-level=z / lto）另行采集。所有数据均可用文末命�
 
 ### 为什么下降幅度有限（重要）
 
-镜像保存的是 minirehs 自己编译的**机器态**（mvs 的 Glushkov 位并行 NFA、
-字面量、锚定；engine 的字面量、邻域窗口）与**规则原文**。它**不含**共享的
+镜像保存的是 minirehs 自己编译的**机器态**（mvs / engine 的必需字面量、
+锚定与邻域窗口；M7 起 mvs 不再携带 Glushkov NFA）与**规则原文**。它**不含**共享的
 `regex` 匹配器：后者是依赖黑盒，纯 Rust 侧没有公开的稳定序列化 API
 （`regex-automata` 只暴露 DFA 表序列化，而 `Regex` 搜索走的是 hybrid 自动机，
 不对外）。因此 `load_image` 仍需按规则原文**重建共享匹配器**——而这恰恰是
@@ -42,11 +42,10 @@ release 档（opt-level=z / lto）另行采集。所有数据均可用文末命�
 | ~1200 规则 | ~190 ms | ~193 ms | ~164–177 ms | 21404 B |
 
 结论：
-- `load_image` 省掉的是"匹配器之上"的分析（Glushkov NFA 构建、字面量/窗口
-  提取、双次 HIR 解析）。这部分随规则复杂度与 NFA 规模增长，**对含大量
-  复杂 / 大 NFA 规则的规则集收益更大**（上表 mvs 镜像 83 规则即近 9 KB，
-  说明 NFA 表体量大；engine 仅 1.2 KB，因其机器态只有字面量+窗口，故
-  `load≈compile`）。
+- `load_image` 省掉的是"匹配器之上"的分析（字面量/窗口提取、单次精确
+  HIR 解析）。这部分随规则复杂度与字面量规模增长（M4 时代 mvs 镜像还
+  含 Glushkov NFA 表，83 规则近 9 KB；M7 移除 NFA 后 mvs 机器态与
+  engine 同量级，只有字面量+锚定+窗口）。
 - 剩下的 `regex` 匹配器编译是**两路径共同的成本地板**，镜像无法跨越它
   （除非未来引入可序列化的匹配器或自研匹配器）。这是下降幅度被限制在
   个位数到低双位百分比的根本原因，也是与 Go 上游的差异点：上游把 DFA/
@@ -155,7 +154,7 @@ WAF_83 全 83 条规则）。
   WAF_LARGE 规则数多（339）、字面量覆盖率高且大部分规则无候选，跳过收益
   最大：mvs 4.18x / 4.17x；WAF_83 仅 1.96x / 1.90x。engine 存在性路径
   = Teddy 预过滤 + 逐规则共享匹配器存在性检查，跳过收益弱于 mvs 的
-  位并行 NFA 快路径（WAF_83 上反而慢 0.22x）——该负载同样不是 engine
+  字面量预过滤快路径（WAF_83 上反而慢 0.22x）——该负载同样不是 engine
   的设计甜点（见 `RUNTIME.md`）。per_pattern 后端与裸基线同档（~1.0x），
   确认 group 框架本身不引入额外扫描开销。
 - 次口径（精确偏移）：三后端的精确命中都经共享 `regex` 匹配器在整段上报
@@ -183,3 +182,198 @@ cargo bench --bench compile_store --profile test
 # M5 逐条正则基线对比
 cargo bench --bench per_pattern_baseline --profile test
 ```
+
+## 对比 Go 上游（M7）
+
+对标 Go 上游（yaklang/minirehs，`/home/arch/minirehs/minirehs`，Go 1.22 +
+C99 SIMD 内核 cgo）的扫描吞吐与编译时间。**硬指标**：Rust 默认后端 `mvs` 的
+扫描吞吐 > Go 上游 mvs 同口径。规则集、payload 与 Go 上游 benchmark 用例
+同源；正确性前置：同规则集同输入下 Rust 与 Go 命中集合先过差分再进
+bench（`tests/godiff.rs`，Go stdlib 后端 RE2 导出期望）。
+
+### 对比口径
+
+- **规则集（交集，不偷口径）**：
+  - MITM 真实流量（主行）：`testdata/rules.json` 89 条 → Go RE2 可编译
+    84 条 → Rust `regex` 可编译其中 **81 条**（3 条 Rust 解析失败被排除）。
+    两侧都用这 81 条。
+  - GetRequest：`testdata/nfp.gz` 4941 条 → Go RE2 可编译 4321 → Rust
+    `regex` 可编译其中 **4265 条**（56 条 Rust 解析失败）。两侧都用 4265。
+  - 合成规模：Go driver 以固定种子（seed 42）导出的 `synth_N{50..1000}`
+    （与 Go `BenchmarkSyntheticScale` 输入字节一致）。
+- **payload**：MITM 全量语料 `traffic_corpus.bin`（1332 条记录，5,247,590
+  字节，含 128 条非法 UTF-8 记录，走 `&[u8]` 字节入口）；GetRequest 用 Go
+  `RuntimeScenarios` 四档（HTTP912 / Sparse16K / DenseHTTP16K / Zero16K，
+  字节精确同源）。
+- **语义档**：
+  - `match_any`（主口径，早停存在性，对应 Go 存在性早停扫描）；
+  - `exist`（存在性全报，对应 Go MVS 存在性上报全部命中）；
+  - `located`（次口径，精确偏移）。
+- **后端**：`mvs` 为主行（Rust 默认 vs Go 默认），`engine` / `per_pattern`
+  为附档（对照 Go 的 engine / stdlib）。编译时间单列。
+- **不偷口径声明**：规则集取两侧可编译交集、payload 全量同源、语义三档
+  全采、两档 profile（test / release）全记录。未砍规则集、未换 payload、
+  未降语义档。
+
+### 采集环境
+
+- 单机 Intel Xeon Gold 6230R @ 2.10GHz，8 核（`.cargo` 限 4 并发 rustc）；
+  `~/.cargo` 同样限 4。
+- Go：go1.27.1，`GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1`（C99 SIMD
+  内核参与）。
+- Rust：rustc 1.98.1，`regex 1.13.2` / `aho-corasick 1.1.5`，criterion
+  20 采样。两档 profile：`--profile test`（opt-level 3 / lto thin）与
+  `--profile release`（opt-level=z / lto）。
+- 机器负载在采集窗口约 0.6–3.4 间波动（`/proc/loadavg` 已记录）；Go 侧
+  每档取 10 次中位，Rust 侧取 criterion 中位。
+
+### 复现命令
+
+```sh
+# Go 侧基线（只读运行上游，driver 在 /tmp/m7driver，不进本仓库）
+cd /tmp/m7driver
+GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1 go build -o m7driver .
+CGO_ENABLED=1 ./m7driver fair 10        # MITM81 mvs 三档 + engine/stdlib 附档
+CGO_ENABLED=1 ./m7driver compile81      # MITM81 编译时间
+CGO_ENABLED=1 ./m7driver grbench 6      # GetRequest4265 四档 + match_any
+CGO_ENABLED=1 ./m7driver diff           # 差分（导出 mvs/stdlib 命中）
+
+# Rust 侧（同规则集、同 payload）
+cargo bench --bench go_compare --profile test
+cargo bench --bench go_compare --profile release
+cargo test --test godiff                 # 命中集合差分（Go stdlib oracle）
+```
+
+### 主行：MITM81 全量语料（5,247,590 B）mvs vs mvs
+
+`--profile test`（中位；Go/Rust 吞吐比 = 加速比，>1 为 Rust 更快）：
+
+| 语义档 | Go mvs (MB/s) | Rust mvs (MB/s) | 加速比 (Go/Rust) |
+|---|---|---|---|
+| `match_any`（主口径，早停存在性） | 23.64 | **52.97** | **2.24×** |
+| `exist`（存在性全报） | 14.07 | **22.53** | **1.60×** |
+| `located`（精确偏移，次口径） | 3.66 | **19.54** | **5.34×** |
+
+`--profile release`（opt-level=z / lto）：
+
+| 语义档 | Go mvs (MB/s) | Rust mvs (MB/s) | 加速比 (Go/Rust) |
+|---|---|---|---|
+| `match_any` | 23.64 | **43.37** | **1.83×** |
+| `exist` | 14.07 | **20.18** | **1.43×** |
+| `located` | 3.66 | **17.10** | **4.67×** |
+
+**主口径 `match_any`：两档 profile 下 Rust mvs 均反超 Go mvs（2.24× /
+1.83×）——硬指标达标。** `exist`（1.60× / 1.43×）与 `located`
+（5.34× / 4.67×）同向反超。
+
+### 附档：同规则集其余后端
+
+`--profile test`（MITM81 全量，MB/s；`exist` 与 `located` 为两侧同口径
+实采，Go engine / stdlib 未单独采早停档，`match_any` 列仅列主行 mvs）：
+
+| 后端 | `match_any` | `exist` | `located` |
+|---|---|---|---|
+| Go mvs（默认） | 23.64 | 14.07 | 3.66 |
+| Rust mvs（默认） | 52.97 | 22.53 | 19.54 |
+| Go engine | — | 0.22 | 0.22 |
+| Rust engine | 18.77 | 10.88 | 12.29 |
+| Go stdlib（逐条 RE2） | — | 0.12 | 0.12 |
+| Rust per_pattern（逐条 `regex`） | 17.54 | 17.94 | 15.91 |
+
+Go 的 engine / stdlib 是 C99 SIMD 逐条内核的"退化档"（本语料上 ~0.1–0.2
+MB/s），比 Rust 的 engine / per_pattern 慢 1–2 个量级，不构成主口径
+竞争。主竞争始终是 mvs 对 mvs（上表首两行）。
+
+### 次口径扩展档：GetRequest4265 与合成规模（`located`，`--profile test`）
+
+GetRequest4265（Go 上游 `BenchmarkMITMRealTraffic` 同源场景）：
+
+| payload | 字节 | Go mvs (MB/s) | Rust mvs (MB/s) | 加速比 |
+|---|---|---|---|---|
+| HTTP912 | 912 | 4.02 | 0.65 | 0.16× |
+| Sparse16K | 16423 | 228.16 | 164.72 | 0.72× |
+| DenseHTTP16K | 17408 | 3.12 | 1.25 | 0.40× |
+| Zero16K | 16384 | 19.70 | 19.36 | 0.98× |
+| Sparse16K `match_any`（早停） | 16423 | 125.70 | 164.89 | **1.31×** |
+
+合成规模（Go `BenchmarkSyntheticScale` 同输入，`located`）：
+
+| N | Go mvs (MB/s) | Rust mvs (MB/s) | 加速比 |
+|---|---|---|---|
+| 50 | 309.38 | 206.71 | 0.67× |
+| 100 | 208.92 | 200.11 | 0.96× |
+| 300 | 559.35 | 168.39 | 0.30× |
+| 500 | 542.69 | 155.54 | 0.29× |
+| 1000 | 519.87 | 126.95 | 0.24× |
+
+### 编译时间（`compile`，单列）
+
+| 规则集 | Go mvs | Rust mvs (test) | Rust mvs (release) |
+|---|---|---|---|
+| MITM81 | 15.2–16.4 ms | 91.2 ms | 114.2 ms |
+| GetRequest4265 | 527.5 ms | 2003 ms | 2842 ms |
+
+Rust 纯 Rust 编译显著慢于 Go（Go 把 DFA/自动机整体编译进 C blob，本纯
+Rust 实现按规则原文重建 `regex` 匹配器，成本地板见上文「编译镜像」节），
+但**编译是准备阶段，不影响扫描吞吐主口径**。
+
+### 诚实记录：个别次口径档 Rust 更慢
+
+主口径 `match_any` 全档反超。但在 **`located`（精确偏移）次口径的
+GetRequest4265 与合成规模档**，Rust 更慢（0.16×–0.98×），`--profile
+release` 同向更差（如 Sparse16K `located` 88.73 MB/s，0.39×）。原因：
+精确偏移路径上 Go 用 C99 SIMD 内核做整段全匹配，纯 Rust 的 `regex`
+匹配器在长输入全匹配上吞吐低于 SIMD 内核；Rust mvs 的收益集中在**字面量
+预过滤跳过的存在性路径**（`match_any`），而非精确偏移的整段验证。这是纯
+Rust 实现相对 Go cgo/SIMD 的真实边界，未为达标降档。
+
+### 正确性前置：命中集合差分（`tests/godiff.rs`）
+
+同 81 规则 × 全量 1332 记录上，Rust mvs 与 Go stdlib（RE2）后端命中比对：
+- **合法 UTF-8 记录（1204 条）**：全部 81 规则 located 命中逐字节一致
+  （0 分歧），含规则 26/70；
+- **非法 UTF-8 记录（128 条）**：除规则 26 与 70 外 79 条逐字节一致
+  （0 分歧）。规则 26/70 在非法 UTF-8 上命中不同，是 **RE2 与 `regex`
+  的引擎语义差异**（非 minirehs 预过滤缺陷）：RE2 对非法字节做原始字节
+  匹配（`.` 匹配任意单字节、否定类按 256 字节域），`regex::bytes` 将非法
+  字节解码为 U+FFFD 后按码点匹配，故 `.`/跨字节类在这些记录上命中区间
+  不同。Rust 三后端（mvs / engine / per_pattern）之间恒逐字节一致，
+  minirehs 自身正确性不受影响。本测试对非法 UTF-8 记录只断言非 26/70
+  规则，26/70 作为已知引擎分歧规则单列、不断言与 Go 相等。
+
+（`rules.json` 中 89 条全量规则里，Go RE2 可编译 84、Rust `regex` 可编译
+其中 81；GetRequest 4941 → Go RE2 4321 → Rust 4265。被排除的少数规则是
+两侧引擎可编译性差异，非命中分歧。）
+
+### 优化前后（M7 优化项，均带数据）
+
+主口径从"与 Go 同档/略慢"优化到"全档反超"的关键步骤（`--profile test`，
+MITM81 `exist` 档为最敏感档）：
+
+| 优化项 | 手段 | `exist` (MB/s) 前→后 | 说明 |
+|---|---|---|---|
+| 字节入口 + 共享匹配器 | 移除 Glushkov NFA（比共享 `regex` 慢 ~4.4×），mvs = AC 预过滤 + 共享 `regex` 验证，新增 `&[u8]` 入口 | — | 结构重构，命中集合与 oracle 逐字节一致 |
+| **`find` 快路径** | 存在性验证改用 `find(data).is_some()` 替代 `is_match`（`regex 1.13.2` 实测 `find` ~1.8× 快于 `is_match`） | **17.07 → 22.53**（+32%） | 直接闭合 `exist` 档对 Go 的差距（1.21× → 1.60×） |
+
+`find` 快路径 A/B 对照（同一规则集/payload，仅改存在性判定函数）：
+
+| 口径 | `is_match` | `find` | 提升 |
+|---|---|---|---|
+| `exist` (MB/s) | 17.07 | **22.53** | +32% |
+| 对 Go 14.07 的比值 | 1.21× | **1.60×** | 由"勉强反超"到"明确反超" |
+
+其余优化（`match_any` 跳过存在性预检、可窗口化规则在字面量邻域窗口内
+验证）为同向小收益；81 规则中 15 条 `(?i)` 不参与窗口化，窗口收益在本
+语料有限，主收益来自"NFA 移除 + 共享匹配器 + 字节入口 + `find` 快路径"。
+
+### 结论
+
+- **硬指标达标**：Rust 默认后端 `mvs` 的扫描吞吐在**主口径 `match_any`
+  下两档 profile 均反超 Go 上游 mvs**（test 2.24×、release 1.83×）；
+  `exist`（1.60× / 1.43×）与 `located`（5.34× / 4.67×）同向反超。
+- 未偷口径：规则集取两侧可编译交集、payload 全量同源、三档语义全采、
+  两档 profile 全记录、命中集合先过差分。
+- 已知边界（诚实记录）：精确偏移 `located` 次口径在 GetRequest4265 与
+  合成规模档 Rust 更慢（纯 Rust `regex` 匹配器 vs Go C99 SIMD 内核），
+  编译时间 Rust 慢于 Go（纯 Rust 重建匹配器的成本地板）。主口径（存在性
+  / 早停）不受影响。

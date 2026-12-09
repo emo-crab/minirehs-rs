@@ -31,7 +31,7 @@ fn occurrences(lits: &[Vec<u8>], data: &str) -> BTreeSet<(usize, usize)> {
 
 fn teddy_hits(t: &Teddy, data: &str) -> BTreeSet<(usize, usize)> {
   let mut out = BTreeSet::new();
-  t.scan(data, |id, start| {
+  t.scan(data.as_bytes(), |id, start| {
     out.insert((id, start));
     true
   });
@@ -40,7 +40,7 @@ fn teddy_hits(t: &Teddy, data: &str) -> BTreeSet<(usize, usize)> {
 
 fn scalar_hits(ac: &ScalarAc, data: &str) -> BTreeSet<(usize, usize)> {
   let mut out = BTreeSet::new();
-  ac.scan(data, |id, start| {
+  ac.scan(data.as_bytes(), |id, start| {
     out.insert((id, start));
     true
   });

@@ -7,14 +7,13 @@
 
 use std::sync::Arc;
 
-use minirehs_per_pattern::{Plan as PerPatternPlan, Reader, Writer};
+use minirehs_per_pattern::{LitWindow, Plan as PerPatternPlan, Reader, Writer};
 
 use crate::aho::ScalarAc;
 use crate::build::{build_literal_index, prefix_flags};
 use crate::pattern::Pattern;
 use crate::plan::EnginePlan;
 use crate::teddy::Teddy;
-use crate::windows::LitWindow;
 
 /// 把 `patterns` 编码为机器 blob。
 pub fn encode(patterns: &[Pattern]) -> Vec<u8> {

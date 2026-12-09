@@ -20,8 +20,6 @@ mod machine;
 mod pattern;
 mod plan;
 mod teddy;
-mod width;
-mod windows;
 
 #[cfg(test)]
 mod tests;

@@ -112,19 +112,3 @@ pub(crate) fn ascii_safe_literals(literals: &[Vec<u8>]) -> Vec<Vec<u8>> {
   }
   out
 }
-
-/// 对 `data` 做 ASCII 小写化（非 ASCII 码点原样通过）。
-///
-/// 长度保持不变，因此字节偏移对原始数据仍然有效。按码点构建，结果
-/// 恒为合法 UTF-8。
-pub(crate) fn ascii_lower_of(data: &str) -> String {
-  let mut out = String::with_capacity(data.len());
-  for c in data.chars() {
-    if c.is_ascii_uppercase() {
-      out.push(c.to_ascii_lowercase());
-    } else {
-      out.push(c);
-    }
-  }
-  out
-}

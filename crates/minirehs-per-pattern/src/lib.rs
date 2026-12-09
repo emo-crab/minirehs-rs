@@ -8,11 +8,18 @@
 
 mod errors;
 mod io;
+mod lower;
 mod plan;
+mod windows;
 
 #[cfg(test)]
 mod tests;
 
 pub use errors::PerPatternError;
 pub use io::{Reader, Writer};
-pub use plan::{Hit, Plan, find_hits, is_match, run};
+pub use lower::ascii_lower;
+pub use plan::{
+  Hit, Plan, find_all_hits_bytes, find_hits, find_hits_bytes, has_match_bytes, is_match, run,
+  run_bytes,
+};
+pub use windows::{LitWindow, compute_window};

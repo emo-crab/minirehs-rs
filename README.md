@@ -16,7 +16,7 @@ minirehs-rs 是 [minirehs](https://github.com/yaklang/minirehs)（Go + C99 SIMD
 
 | 后端 | 默认 | 镜像 | 策略 |
 |---|---|---|---|
-| `mvs` | 是 | 支持 | Glushkov 位并行 NFA + Aho-Corasick 字面量预过滤；存在性走纯位运算快路径 |
+| `mvs` | 是 | 支持 | Aho-Corasick 字面量预过滤 + 共享 `regex` 匹配器邻域窗口验证；无候选规则不验证 |
 | `engine` | 否 | 支持 | Teddy 风格位并行多字面量预过滤 + 邻域窗口验证（标量 Aho-Corasick 兜底） |
 | `per_pattern` | 否 | 不支持 | 逐条 `regex` 全量扫描；差分测试 oracle 与逐条基线 |
 
@@ -59,7 +59,7 @@ minirehs::match_any(["\\bfoo\\b", "bar"], "a foo b")?;
 - `dot_all(bool)` — `.` 匹配换行，等价 `(?s)`
 - `multiline(bool)` — `^`/`$` 匹配行边界，等价 `(?m)`
 - `existence_only(bool)` — 只报命中不报偏移（`from`/`to` 为 `None`，
-  对应 Go 上游的 `From`/`To == -1` 哨兵；存在性模式下 mvs 走 NFA 快路径）
+  对应 Go 上游的 `From`/`To == -1` 哨兵；存在性模式下 mvs 跳过偏移构造）
 - `with_min_literal_len(usize)` — 预过滤字面量最小长度（只影响预过滤精度，
   per_pattern 忽略）
 - `with_backend(Backend)` — 选择后端，默认 `mvs`
@@ -91,7 +91,7 @@ crc32fast）的编译产物容器，保存后端机器态 + 规则原文；字�
 // 导出（mvs / engine；per_pattern 无机器态，报 Error::ImageUnsupported）。
 let image: Vec<u8> = group.marshal_image()?;
 
-// 从内存镜像加载，跳过纯 Rust 分析（NFA 构建、字面量/窗口提取），
+// 从内存镜像加载，跳过纯 Rust 分析（字面量/锚定/窗口提取），
 // 命中集合与全新 build 相同。
 let group = Group::load_image(&image)?;
 
@@ -152,9 +152,17 @@ O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`
 
 完整数据表、规模曲线与解读见
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"逐条正则基线对比"节；
-基线与 per_pattern 的命中集合差分测试见 `tests/baseline_diff.rs`。边界：对比
-对象是"逐条 regex 扫描"，不是 Go 上游（上游含 C99 SIMD 内核，不在本机
-对比范围）。
+基线与 per_pattern 的命中集合差分测试见 `tests/baseline_diff.rs`。该节边界：
+对比对象是"逐条 regex 扫描"，不是 Go 上游。
+
+对比 Go 上游（`benches/go_compare.rs`，M7）：规则集、payload 与 Go 上游
+benchmark 同源（MITM 81 条 / GetRequest 4265 条取两侧可编译交集，全量语料
++ Go 场景 payload），先过命中集合差分（`tests/godiff.rs`，Go stdlib RE2
+oracle）再进 bench。主口径 `match_any`（早停存在性）Rust mvs 两档 profile
+均反超 Go mvs（test 2.24x / release 1.83x），`exist`（1.60x / 1.43x）与
+`located`（5.34x / 4.67x）同向反超；精确偏移在 GetRequest/合成规模档慢于
+Go（纯 Rust 匹配器 vs C99 SIMD 内核，诚实记录），完整表与复现命令见
+[RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"对比 Go 上游"节。
 
 复现：
 
@@ -162,6 +170,7 @@ O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`
 cargo bench --bench throughput --profile test          # 三后端扫描吞吐
 cargo bench --bench compile_store --profile test       # 镜像编译/加载/缓存
 cargo bench --bench per_pattern_baseline --profile test # 逐条正则基线对比
+cargo bench --bench go_compare --profile test          # 对比 Go 上游（M7）
 ```
 
 ## 语义
@@ -188,7 +197,7 @@ cargo bench --bench per_pattern_baseline --profile test # 逐条正则基线对�
 src/                        公共 API：Group、Options、Match、错误
 src/image/                  .rehs 镜像：format（头/压缩/CRC）+ 磁盘缓存
 crates/minirehs-per-pattern/     per_pattern 后端（regex crate，逐条）
-crates/minirehs-mvs/        mvs 后端（Glushkov 位并行 NFA + 字面量预过滤）
+crates/minirehs-mvs/        mvs 后端（Aho-Corasick 字面量预过滤 + 共享匹配器窗口验证）
 crates/minirehs-engine/     engine 后端（Teddy 预过滤 + 邻域窗口）
 tests/                      集成测试与差分基线
 benches/                    criterion 基准
@@ -204,6 +213,10 @@ examples/                   可运行示例（example / embedded / rehs-image CL
   `tests/gooracle.rs` + `tests/gooracle_data.rs` 固定 12 组期望命中集合
   （大小写折叠、锚定、交替、重复、空匹配、unicode、存在性语义）；期望数据
   由本地 Go 工具链 + 上游 checkout 生成，不属于 `cargo test`。
+- 外部（全量语料，M7）：`tests/godiff.rs` 对公共 81 规则 × 全量 MITM 语料
+  1332 条记录与 Go stdlib（RE2）导出比对：合法 UTF-8 记录 81 条规则逐字节
+  一致；非法 UTF-8 记录除规则 26/70（RE2 与 `regex` 的引擎语义差异，已
+  文档化）外逐字节一致。语料读取 Go 上游 checkout，缺失时跳过。
 
 质量红线：单 `.rs` 文件（src/crates 内）≤300 行，按域职责拆分；
 lib.rs/mod.rs 只做模块装配；公共 trait 带 rustdoc；生产代码禁用

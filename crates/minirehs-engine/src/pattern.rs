@@ -1,10 +1,10 @@
 use regex_syntax::hir::Hir;
 
 use crate::errors::EngineError;
+use minirehs_per_pattern::{LitWindow, compute_window};
+
 use crate::literals::ascii_safe_literals;
 use crate::literals::required_literals;
-use crate::windows::LitWindow;
-use crate::windows::compute_window;
 
 /// engine 计划中一条模式的编译期状态。
 ///

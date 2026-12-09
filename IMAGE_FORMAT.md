@@ -14,7 +14,7 @@
 - **完整性校验**：整文件 CRC-32（IEEE）覆盖末尾 4 字节之前的全部字节；长度
   前缀逐层校验。魔数、长度、CRC 任一不符 → `Error::ImageCorrupt`，不 panic。
 - **机器态与共享匹配器分离**：镜像只保存 minirehs 自己编译的、版本稳定的
-  机器态（Glushkov NFA、字面量、邻域窗口）。共享的 `regex` 匹配器是依赖黑盒
+  机器态（必需字面量、锚定、邻域窗口）。共享的 `regex` 匹配器是依赖黑盒
   （无稳定序列化 API），**不进入镜像**，在加载时按规则原文重建——它只占
   编译成本的一小部分（见 `RUNTIME_PERFORMANCE.md`）。这样镜像对 `regex`
   crate 的内部实现不敏感，跨构建稳定。
@@ -28,7 +28,7 @@
 | 偏移 | 字段 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | 0 | magic | `[u8;4]` | ASCII `REHS` |
-| 4 | version | `u32` | 当前 = 1 |
+| 4 | version | `u32` | 当前 = 2（v1 携带 mvs 的 Glushkov NFA，已废弃；版本不符即 `ImageIncompatible`） |
 | 8 | backend | `u8` | `1`=mvs，`2`=engine（per_pattern 不可导出） |
 | 9 | flags | `u8` | bit0 case_insensitive / bit1 dot_all / bit2 multiline / bit3 report_location |
 | 10 | min_literal_len | `u32` | 最小必需字面量长度 |
@@ -51,15 +51,15 @@ machine_blob 必须恰好占满；`payload` 末尾不允许多余字节（否则
 
 每条规则顺序：
 
-- `u8 has_nfa`（1/0）；有 NFA 时：
-  - `u32 nword`，`nword*u64` first / last_any / last_end
-  - `u32 n_pos`，每行 `nword*u64` follow
-  - `u32 n_cuts`，`n_cuts*u32` cuts
-  - `128*u32` ascii_sym
-  - `u32 n_reach`，每行 `nword*u64` reach
-  - `u8 anchored_start`，`u8 require_end`
-- `u32 n_literals`，每条 `u32 len` + `len` 字节（已归一化的必需字面量）
+- `u32 n_literals`，每条 `u32 len` + `len` 字节（已归一化的必需字面量，
+  OR 语义；空列表 = 常驻模式）
 - `u8 anchored_start`，`u8 anchored_end`（顶层文本锚，供元数据）
+- `u8 has_window`（1/0）；有窗口时 `u32 head` + `u32 tail`（邻域窗口边界，
+  大小写不敏感规则恒为 0）
+
+v1 → v2 变更：mvs 后端由"Glushkov 位并行 NFA + 字面量预过滤"改为"字面量
+预过滤 + 共享 `regex` 匹配器窗口验证"（NFA 验证路径被移除，见 M7），
+机器态随之只含字面量/锚定/窗口。
 
 ### engine machine_blob
 
