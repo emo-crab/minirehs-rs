@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+use minirehs_engine::EngineError;
 use minirehs_mvs::MvsError;
 use minirehs_stdlib::StdlibError;
 
@@ -31,6 +32,10 @@ pub enum Error {
   /// A pattern could not be compiled by the mvs backend.
   #[error(transparent)]
   Mvs(#[from] MvsError),
+
+  /// A pattern could not be compiled by the engine backend.
+  #[error(transparent)]
+  Engine(#[from] EngineError),
 }
 
 /// Convenience result type alias for the public API.

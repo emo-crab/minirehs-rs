@@ -6,10 +6,14 @@
 //! O(N_patterns x N_bytes) cost of matching every pattern over the whole
 //! input.
 //!
-//! This release ships the stdlib backend: per-pattern matching with the
-//! `regex` crate (RE2 semantics, no backtracking). It doubles as the
-//! correctness oracle and the baseline for the prefiltering backends
-//! (mvs, engine) planned in later releases.
+//! Three backends share one exact `regex`-based hit reporting path, so they
+//! agree byte-for-byte on the hit set for any pattern and input:
+//!
+//! - `mvs` (default): a Glushkov bit-parallel NFA with a literal prefilter;
+//! - `engine`: a Teddy-style multi-literal prefilter plus neighborhood-window
+//!   verification;
+//! - `stdlib`: per-pattern matching with the `regex` crate (RE2 semantics, no
+//!   backtracking), the correctness oracle and the performance baseline.
 //!
 //! # Example
 //!
@@ -26,6 +30,7 @@
 //! ```
 
 mod backend;
+mod backends;
 mod errors;
 mod group;
 mod info;

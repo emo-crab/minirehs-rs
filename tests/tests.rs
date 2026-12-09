@@ -126,9 +126,10 @@ fn build_errors() {
     Error::Backend(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
     other => panic!("expected a stdlib compile error, got {other:?}"),
   }
-  // Engine is reserved for a later release.
-  let err = Group::build(["ok"], Options::new().with_backend(Backend::Engine)).unwrap_err();
-  assert!(matches!(err, Error::BackendNotImplemented { backend } if backend == "engine"));
+  // The engine backend compiles a valid pattern (it is shipped).
+  let group = Group::build(["ok"], Options::new().with_backend(Backend::Engine)).unwrap();
+  assert_eq!(group.count("xxokyy"), 1);
+  assert_eq!(group.matched_patterns("xxokyy"), ["ok"]);
 }
 
 #[test]

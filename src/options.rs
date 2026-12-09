@@ -4,8 +4,8 @@ use std::fmt;
 ///
 /// `Mvs` is the default: a Glushkov bit-parallel NFA with a literal
 /// prefilter. `Engine` (Teddy-style multi-literal prefilter plus
-/// neighborhood verification) is reserved for an upcoming release;
-/// requesting it today yields [`crate::Error::BackendNotImplemented`].
+/// neighborhood-window verification) is the scan-path backend; it shares the
+/// exact `regex`-based hit reporting, so all backends agree byte-for-byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Backend {
   /// Per-pattern matching with the `regex` crate (RE2 semantics).
@@ -16,8 +16,8 @@ pub enum Backend {
   /// Glushkov bit-parallel NFA with literal prefiltering (default).
   #[default]
   Mvs,
-  /// Teddy-style multi-literal prefilter plus neighborhood verification
-  /// (planned).
+  /// Teddy-style multi-literal prefilter plus neighborhood-window
+  /// verification (with a scalar Aho-Corasick reference path).
   Engine,
 }
 

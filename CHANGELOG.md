@@ -6,6 +6,25 @@
 
 ### Added
 
+- M3: `engine` backend (`crates/minirehs-engine`) — a Teddy-style pure-Rust u64
+  bit-parallel multi-literal prefilter (single pass, first-byte quick-check and
+  per-byte short-circuit; a length group beyond 64 literals is split across
+  tables with the global literal id carried per bit), a scalar Aho-Corasick
+  reference executor (tier 3 fallback and cross-path differential oracle), and
+  neighborhood-window verification: a pattern that is bounded-width, carries no
+  zero-width assertion and cannot match the empty string is verified only inside
+  the window around its literal hits (conservative head/tail bounds walked over
+  the parsed HIR), all other patterns over the whole input. The exact hit set
+  still comes from the shared `regex` matcher, so the engine is byte-identical to
+  the stdlib oracle. `Options::with_backend(Backend::Engine)` is now accepted
+  (previously `Error::BackendNotImplemented`).
+- Differential test `tests/engine_diff.rs` (three-backend: engine vs mvs vs
+  stdlib, both reporting modes, windowed/non-windowable/word-boundary/anchored/
+  case-insensitive rule sets) and the engine unit differential tests (Teddy vs
+  scalar Aho-Corasick cross-path, engine-vs-stdlib oracle, edge-clamped windows).
+- `benches/throughput.rs` now covers the engine backend; `RUNTIME.md` records the
+  M1 throughput table (all three backends) plus the engine's relative speedups on
+  multi-literal / wide-bounded-context workloads.
 - M2: `mvs` backend as the default (Glushkov bit-parallel NFA over a compressed
   rune alphabet, Aho-Corasick required-literal prefilter, existence fast-path
   with sentinel offsets, precise offsets via the shared `regex` matcher so hit

@@ -50,8 +50,8 @@ C SIMD kernels. Matching semantics follow RE2 (leftmost, no backtracking).
 | Backend  | Status    | Strategy                                                        |
 | -------- | --------- | --------------------------------------------------------------- |
 | `mvs`    | shipped   | Glushkov bit-parallel NFA + Aho-Corasick literal prefilter (default) |
+| `engine` | shipped   | Teddy-style bit-parallel multi-literal prefilter + neighborhood-window verification (+ scalar Aho-Corasick reference path) |
 | `stdlib` | shipped   | per-pattern `regex` crate matching; correctness oracle and baseline |
-| `engine` | planned   | Teddy-style multi-literal prefilter + neighborhood verification  |
 
 All backends must produce byte-identical hit sets for the same pattern set and
 input; the stdlib backend is the internal oracle in differential tests, and a
@@ -93,9 +93,9 @@ Options (builder style, all optional, Go-upstream defaults):
   (`from`/`to` are `None`; the Go upstream reports `From`/`To` as `-1`)
 - `with_min_literal_len(usize)` — prefilter literal-length threshold
 - `with_backend(Backend)` — select a backend. `mvs` is the default
-  (Glushkov bit-parallel NFA + literal prefilter); `stdlib` is the per-pattern
-  oracle/baseline; `engine` is reserved for a later release (an explicit
-  error, never a silent fallback)
+  (Glushkov bit-parallel NFA + literal prefilter); `engine` is the Teddy-style
+  bit-parallel multi-literal prefilter with neighborhood-window verification;
+  `stdlib` is the per-pattern oracle/baseline
 
 Hit offsets are byte offsets into the input, half-open `[from, to)`, exactly
 like the Go upstream.
@@ -150,7 +150,7 @@ requires a Go toolchain and the upstream checkout and is not part of
 
 - [x] M1 — skeleton, core model, stdlib oracle backend, Go differential baseline
 - [x] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets, default)
-- [ ] M3 — `engine` backend (Teddy-style prefilter, neighborhood verification, scalar Aho-Corasick fallback)
+- [x] M3 — `engine` backend (Teddy-style bit-parallel prefilter, neighborhood-window verification, scalar Aho-Corasick reference path)
 - [ ] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
 
 ## Contributing
