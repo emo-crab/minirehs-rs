@@ -4,6 +4,19 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Changed
+
+- Backend rename `stdlib` → `per_pattern` (pure rename, zero behavior change):
+  `Backend::Stdlib` → `Backend::PerPattern`, `StdlibError` →
+  `PerPatternError`, crate `minirehs-stdlib` → `minirehs-per-pattern` (lib
+  name `minirehs_per_pattern`). The name describes the behavior — every
+  pattern is scanned fully over the whole input with no prefiltering (the Go
+  upstream's Tier 4 per-pattern backend, documented as the Go upstream's
+  `stdlibBackend` where the upstream is referenced). No `Stdlib` alias is
+  kept: the public API surface is `PerPattern` only. The
+  `Error::ImageUnsupported` backend string and the `rehs-image` CLI accept
+  `per_pattern` now.
+
 ### Added
 
 - M5: README rewrite (template-free) and the per-pattern regex baseline
@@ -18,16 +31,16 @@
     (every rule precompiled once with `regex::Regex`, not timed for
     compilation, then one pass over the rules per scan with no
     prefiltering — primary `is_match` existence measure, secondary `find`
-    exact-hit measure) vs the mvs / engine / stdlib batch paths, over the
+    exact-hit measure) vs the mvs / engine / per_pattern batch paths, over the
     committed 83-rule M4 WAF set and a 339-rule synthetic WAF set, on
     ~359KB and ~1.03MB payloads. Headline (`--profile test`, 2026-12-09):
     mvs existence 1.96x (83 rules) / 4.18x (339 rules) over the baseline;
-    the stdlib group path tracks the raw baseline (~1.0x); the precise-
+    the per_pattern group path tracks the raw baseline (~1.0x); the precise-
     offset paths stay at or below the baseline (shared-matcher cost floor).
     Full tables, the scale curve and the boundary note (vs per-pattern
     `regex`, not vs the Go upstream) are in `RUNTIME_PERFORMANCE.md`.
   - `tests/baseline_diff.rs`: the baseline's hit sets (per-rule spans,
-    existence set, total count) must equal the stdlib backend's byte-for-
+    existence set, total count) must equal the per_pattern backend's byte-for-
     byte over the 83-rule set.
 - M4: compile-image persistence and the CLI toolchain
   - `.rehs` image format (`src/image`, documented in `IMAGE_FORMAT.md`): a
@@ -52,7 +65,7 @@
   - `examples/embedded`: compile-time-embedded image (`include_bytes!`) with a
     generated `examples/rules.rehs` from `examples/embedded-patterns.json`.
 - Tests: `tests/image_roundtrip.rs` (MarshalImage→LoadImage byte-identical for
-  mvs + engine in both reporting modes and flag variants, stdlib rejects
+  mvs + engine in both reporting modes and flag variants, per_pattern rejects
   images), `tests/image_cache.rs` (hit / corrupt fallback / identity miss /
   I/O error), `tests/image_errors.rs` (truncated / CRC / magic / version /
   backend-tag rejection, no panics).
@@ -70,23 +83,24 @@
   zero-width assertion and cannot match the empty string is verified only inside
   the window around its literal hits (conservative head/tail bounds walked over
   the parsed HIR), all other patterns over the whole input. The exact hit set
-  still comes from the shared `regex` matcher, so the engine is byte-identical to
-  the stdlib oracle. `Options::with_backend(Backend::Engine)` is now accepted
+ still comes from the shared `regex` matcher, so the engine is byte-identical to
+  the stdlib oracle (the Go upstream's per-pattern backend).
+  `Options::with_backend(Backend::Engine)` is now accepted
   (previously `Error::BackendNotImplemented`).
 - Differential test `tests/engine_diff.rs` (three-backend: engine vs mvs vs
-  stdlib, both reporting modes, windowed/non-windowable/word-boundary/anchored/
+  per_pattern, both reporting modes, windowed/non-windowable/word-boundary/anchored/
   case-insensitive rule sets) and the engine unit differential tests (Teddy vs
-  scalar Aho-Corasick cross-path, engine-vs-stdlib oracle, edge-clamped windows).
+  scalar Aho-Corasick cross-path, engine-vs-per_pattern oracle, edge-clamped windows).
 - `benches/throughput.rs` now covers the engine backend; `RUNTIME.md` records the
   M1 throughput table (all three backends) plus the engine's relative speedups on
   multi-literal / wide-bounded-context workloads.
 - M2: `mvs` backend as the default (Glushkov bit-parallel NFA over a compressed
   rune alphabet, Aho-Corasick required-literal prefilter, existence fast-path
   with sentinel offsets, precise offsets via the shared `regex` matcher so hit
-  sets are byte-identical to the stdlib oracle)
+  sets are byte-identical to the per_pattern oracle)
 - `crates/minirehs-mvs` crate; `PatternInfo.anchored` now derived from parsed HIR
   for the mvs backend
-- Differential test `tests/mvs_diff.rs` (mvs vs stdlib, both reporting modes,
+- Differential test `tests/mvs_diff.rs` (mvs vs per_pattern, both reporting modes,
   anchored/width/case/no-literal rule sets) and first criterion throughput
   benchmark `benches/throughput.rs` (baseline in `RUNTIME.md`)
 
@@ -95,18 +109,18 @@
 ### Added
 
 - M1: workspace with root crate `minirehs` (public API assembly) and
-  `crates/minirehs-stdlib` (stdlib backend)
+  `crates/minirehs-per-pattern` (per_pattern backend)
 - Core model: `Group` (build/match_any/find/matched_indexes/
   matched_patterns/count/scan/patterns/patterns_info/len/info), `Options`
   builder (case_insensitive/dot_all/multiline/existence_only/
   with_min_literal_len/with_backend), `Match`, `PatternInfo` (expression +
   effective flags + conservative `Anchor` classification), `GroupInfo`,
   `match_any` one-shot
-- stdlib backend: per-pattern `regex` crate matching (RE2 semantics),
+- per_pattern backend: per-pattern `regex` crate matching (RE2 semantics),
   Go `FindAll*`-identical all-matches loop (including trailing empty matches),
   existence-only fast path (no offsets)
 - Errors: `Error`/`Result` (thiserror) with pattern-indexed compile errors
-- Tests: stdlib backend unit tests, public API integration tests, and a
+- Tests: per_pattern backend unit tests, public API integration tests, and a
   12-case differential test against the Go upstream stdlib backend
   (`tests/gooracle.rs`, static expected data in `tests/gooracle_data.rs`)
 - README rewritten for the project

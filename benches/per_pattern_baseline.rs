@@ -10,11 +10,11 @@
 //! - `is_match` (existence, primary measure): one `is_match` per rule per
 //!   scan, no offset reporting;
 //! - `find` (precise, secondary measure): the Go `regexp` non-overlapping
-//!   all-matches loop per rule per scan (the same loop the stdlib backend
+//!   all-matches loop per rule per scan (the same loop the per_pattern backend
 //!   uses), so the baseline also carries the exact-hit-reporting cost.
 //!
-//! Batch paths: the mvs backend (default), the engine backend and the stdlib
-//! backend (a minirehs group over the same rules). The stdlib backend is
+//! Batch paths: the mvs backend (default), the engine backend and the per_pattern
+//! backend (a minirehs group over the same rules). The per_pattern backend is
 //! deliberately kept as the in-suite control for the raw `regex` baseline.
 //!
 //! Corpora (committed in this file):
@@ -322,7 +322,7 @@ impl PerPattern {
   }
 
   /// Secondary measure: the Go `regexp` non-overlapping all-matches loop per
-  /// rule (the exact-hit-reporting path, identical to `minirehs_stdlib`).
+  /// rule (the exact-hit-reporting path, identical to `minirehs_per_pattern`).
   fn scan_find(&self, data: &str) -> usize {
     let mut hits = 0;
     for re in &self.compiled {
@@ -355,7 +355,7 @@ impl PerPattern {
 }
 
 /// Benches one (rules, payload) pair: the per-pattern baseline (is_match and
-/// find) plus the mvs / engine / stdlib group paths (same two modes).
+/// find) plus the mvs / engine / per_pattern group paths (same two modes).
 fn bench_pair(c: &mut Criterion, name: &str, patterns: &[String], payload: &str) {
   let kb = payload.len() / 1024;
   let baseline = PerPattern::new(patterns);
@@ -377,15 +377,15 @@ fn bench_pair(c: &mut Criterion, name: &str, patterns: &[String], payload: &str)
   .expect("build engine existence group");
   let engine_find = Group::build(patterns, Options::new().with_backend(Backend::Engine))
     .expect("build engine find group");
-  let stdlib_exist = Group::build(
+  let per_pattern_exist = Group::build(
     patterns,
     Options::new()
       .existence_only(true)
-      .with_backend(Backend::Stdlib),
+      .with_backend(Backend::PerPattern),
   )
-  .expect("build stdlib existence group");
-  let stdlib_find = Group::build(patterns, Options::new().with_backend(Backend::Stdlib))
-    .expect("build stdlib find group");
+  .expect("build per_pattern existence group");
+  let per_pattern_find = Group::build(patterns, Options::new().with_backend(Backend::PerPattern))
+    .expect("build per_pattern find group");
 
   let id = format!("{name}/{kb}kb");
   c.bench_function(&format!("{id}/baseline_is_match"), |b| {
@@ -406,11 +406,11 @@ fn bench_pair(c: &mut Criterion, name: &str, patterns: &[String], payload: &str)
   c.bench_function(&format!("{id}/engine_find"), |b| {
     b.iter(|| black_box(engine_find.find(payload).len()))
   });
-  c.bench_function(&format!("{id}/stdlib_match_any"), |b| {
-    b.iter(|| black_box(stdlib_exist.match_any(payload)))
+  c.bench_function(&format!("{id}/per_pattern_match_any"), |b| {
+    b.iter(|| black_box(per_pattern_exist.match_any(payload)))
   });
-  c.bench_function(&format!("{id}/stdlib_find"), |b| {
-    b.iter(|| black_box(stdlib_find.find(payload).len()))
+  c.bench_function(&format!("{id}/per_pattern_find"), |b| {
+    b.iter(|| black_box(per_pattern_find.find(payload).len()))
   });
 }
 

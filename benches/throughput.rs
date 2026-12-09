@@ -2,9 +2,9 @@
 //!
 //! Measures scan throughput of the mvs backend (the default), the engine
 //! backend (Teddy multi-literal prefilter plus neighborhood verification) and
-//! the stdlib oracle over the M1 rule sets and a large synthetic payload. The
+//! the per_pattern oracle over the M1 rule sets and a large synthetic payload. The
 //! prefiltering backends' expected advantage: literal-bearing patterns are
-//! only verified where their literal occurs; the stdlib backend scans every
+//! only verified where their literal occurs; the per_pattern backend scans every
 //! pattern over the whole input.
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -76,7 +76,7 @@ fn bench_backend(c: &mut Criterion, backend: Backend, name: &str, payload: &str)
 fn throughput(c: &mut Criterion) {
   let payload = build_payload();
   bench_backend(c, Backend::Mvs, "mvs", &payload);
-  bench_backend(c, Backend::Stdlib, "stdlib", &payload);
+  bench_backend(c, Backend::PerPattern, "per_pattern", &payload);
   bench_backend(c, Backend::Engine, "engine", &payload);
 }
 

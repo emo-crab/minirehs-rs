@@ -1,9 +1,9 @@
 use regex::Regex;
 use std::sync::Arc;
 
-use crate::errors::StdlibError;
+use crate::errors::PerPatternError;
 
-/// One hit reported by the stdlib backend.
+/// One hit reported by the per_pattern backend.
 ///
 /// `from`/`to` are byte offsets into the scanned input, half-open
 /// `[from, to)`; both are `None` for existence-only hits (the Go upstream
@@ -18,7 +18,7 @@ pub struct Hit {
   pub to: Option<usize>,
 }
 
-/// A compiled group of the stdlib backend: one compiled regex per pattern.
+/// A compiled group of the per_pattern backend: one compiled regex per pattern.
 ///
 /// The regexes are `Arc`-shared so the compiled machines are allocated once
 /// at build time and reused (read-only) by any number of concurrent scans.
@@ -38,13 +38,13 @@ impl Plan {
     self.patterns[index].is_match(data)
   }
 
-  pub fn compile(expressions: &[String], existence_only: bool) -> Result<Self, StdlibError> {
+  pub fn compile(expressions: &[String], existence_only: bool) -> Result<Self, PerPatternError> {
     let mut patterns = Vec::with_capacity(expressions.len());
     for (index, expr) in expressions.iter().enumerate() {
       match Regex::new(expr) {
         Ok(re) => patterns.push(Arc::new(re)),
         Err(err) => {
-          return Err(StdlibError::Compile {
+          return Err(PerPatternError::Compile {
             index,
             message: err.to_string(),
           });
@@ -63,7 +63,7 @@ impl Plan {
 /// `find_iter` differs from it at one edge: Go reports a final empty match at
 /// end of input when the pattern can match empty, and Go skips an empty match
 /// that starts exactly where the previous match ended (Rust does not skip
-/// it). The loop is reproduced 1:1 so the stdlib backend stays byte-for-byte
+/// it). The loop is reproduced 1:1 so the per_pattern backend stays byte-for-byte
 /// identical to the Go oracle on every input, including empty matches.
 fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
   let end = data.len();
@@ -93,7 +93,7 @@ fn go_find_all(re: &Regex, data: &str, out: &mut Vec<(usize, usize)>) {
   }
 }
 
-/// Runs the stdlib backend over `data` and forwards every hit to `handler`.
+/// Runs the per_pattern backend over `data` and forwards every hit to `handler`.
 ///
 /// Emits hits pattern by pattern in input order, each pattern's hits in
 /// ascending offset order. In `existence_only` mode a matching pattern yields

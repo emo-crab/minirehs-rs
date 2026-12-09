@@ -7,7 +7,7 @@ include = ["LICENSE", "Cargo.toml", "src/**/*.rs", "crates/**/*.rs", "examples/*
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace]
-members = ["crates/minirehs-stdlib", "crates/minirehs-mvs", "crates/minirehs-engine"]
+members = ["crates/minirehs-per-pattern", "crates/minirehs-mvs", "crates/minirehs-engine"]
 
 #https://github.com/johnthagen/min-sized-rust
 [profile.release]
@@ -30,7 +30,7 @@ opt-level = 3
 
 
 [dependencies]
-minirehs-stdlib = { path = "crates/minirehs-stdlib" }
+minirehs-per-pattern = { path = "crates/minirehs-per-pattern" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 crc32fast = "1"
 minirehs-mvs = { path = "crates/minirehs-mvs" }

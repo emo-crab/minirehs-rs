@@ -1,5 +1,5 @@
 //! Differential test: the engine backend must report a hit set byte-for-byte
-//! identical to the mvs backend and the stdlib oracle for the same patterns
+//! identical to the mvs backend and the per_pattern oracle for the same patterns
 //! and input (the M3 three-backend acceptance criterion).
 //!
 //! Every case is run through all three backends in both precise-offset and
@@ -190,20 +190,20 @@ fn compare(a: &Group, b: &Group, data: &str, name: &str) {
 
 /// The three backends must agree pairwise on every case and both modes.
 #[test]
-fn engine_matches_mvs_and_stdlib() {
+fn engine_matches_mvs_and_per_pattern() {
   for c in CASES {
     let engine = Group::build(c.patterns, options(c.flags, Backend::Engine))
       .unwrap_or_else(|err| panic!("case {}: engine build failed: {err}", c.name));
     let mvs = Group::build(c.patterns, options(c.flags, Backend::Mvs))
       .unwrap_or_else(|err| panic!("case {}: mvs build failed: {err}", c.name));
-    let stdlib = Group::build(c.patterns, options(c.flags, Backend::Stdlib))
-      .unwrap_or_else(|err| panic!("case {}: stdlib build failed: {err}", c.name));
+    let per_pattern = Group::build(c.patterns, options(c.flags, Backend::PerPattern))
+      .unwrap_or_else(|err| panic!("case {}: per_pattern build failed: {err}", c.name));
 
     compare(
       &engine,
-      &stdlib,
+      &per_pattern,
       c.data,
-      &format!("{} (engine vs stdlib)", c.name),
+      &format!("{} (engine vs per_pattern)", c.name),
     );
     compare(
       &engine,
@@ -213,9 +213,9 @@ fn engine_matches_mvs_and_stdlib() {
     );
     compare(
       &mvs,
-      &stdlib,
+      &per_pattern,
       c.data,
-      &format!("{} (mvs vs stdlib)", c.name),
+      &format!("{} (mvs vs per_pattern)", c.name),
     );
   }
 }

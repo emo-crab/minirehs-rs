@@ -1,4 +1,4 @@
-//! Integration tests of the public API (stdlib backend).
+//! Integration tests of the public API (per_pattern backend).
 
 use minirehs::{Backend, Error, Group, Options, match_any};
 
@@ -120,11 +120,15 @@ fn build_errors() {
     Error::Mvs(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
     other => panic!("expected an mvs compile error, got {other:?}"),
   }
-  // The stdlib backend reports its own compile-error shape.
-  let err = Group::build(["ok", "["], Options::new().with_backend(Backend::Stdlib)).unwrap_err();
+  // The per_pattern backend reports its own compile-error shape.
+  let err = Group::build(
+    ["ok", "["],
+    Options::new().with_backend(Backend::PerPattern),
+  )
+  .unwrap_err();
   match &err {
     Error::Backend(e) => assert!(e.to_string().starts_with("pattern 1:"), "{}", e),
-    other => panic!("expected a stdlib compile error, got {other:?}"),
+    other => panic!("expected a per_pattern compile error, got {other:?}"),
   }
   // The engine backend compiles a valid pattern (it is shipped).
   let group = Group::build(["ok"], Options::new().with_backend(Backend::Engine)).unwrap();

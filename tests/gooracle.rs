@@ -4,7 +4,7 @@
 //! `BuildGroup` + `Find`/`MatchedIndexes`/`MatchedPatterns`/`Count` with
 //! `WithGroupBackend("stdlib")`, produced by a local-only driver that is not
 //! part of this repository. This test re-runs the same cases through the
-//! Rust stdlib backend and requires byte-for-byte identical hit sets
+//! Rust per_pattern backend and requires byte-for-byte identical hit sets
 //! (pattern index, from, to, value, dedup order and counts).
 //!
 //! Regenerating the expected data requires the Go upstream checkout and is
@@ -143,7 +143,7 @@ fn options_for(ci: bool, dot: bool, multi: bool, exist: bool) -> Options {
     .dot_all(dot)
     .multiline(multi)
     .existence_only(exist)
-    .with_backend(Backend::Stdlib)
+    .with_backend(Backend::PerPattern)
 }
 
 fn build_and_expect(run: &Runner, exp: &Case) {

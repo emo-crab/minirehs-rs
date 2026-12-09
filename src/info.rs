@@ -9,7 +9,7 @@ pub struct GroupInfo {
   pub num_patterns: usize,
   /// Patterns that run on every scan without prefiltering.
   ///
-  /// The stdlib backend pre-filters nothing, so every pattern counts as
+  /// The per_pattern backend pre-filters nothing, so every pattern counts as
   /// always-on.
   pub num_always_on: usize,
 }

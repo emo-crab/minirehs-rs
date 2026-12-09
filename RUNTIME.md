@@ -7,7 +7,7 @@
 
 ## 吞吐（M1 规则集，~358KB）
 
-| 操作 | mvs（默认） | stdlib（oracle） | engine |
+| 操作 | mvs（默认） | per_pattern（oracle） | engine |
 |---|---|---|---|
 | `match_any`（存在性） | 1.15 ms | 0.76 ms | 1.77 ms |
 | `find`（精确偏移） | 102.9 ms | 87.5 ms | 102.3 ms |
@@ -21,22 +21,22 @@
 - engine 的相对加速体现在"多字面量 + 有界宽度"负载（预过滤定位候选 + 邻域窗口把验证
   从整段收窄到命中点附近）：
   - 宽有界上下文（每条规则一个稀有字面量 + 宽类上下文，命中 50 处，~706KB）：
-    engine `find` 2.0ms < mvs 3.1ms < stdlib 6.1ms；
+    engine `find` 2.0ms < mvs 3.1ms < per_pattern 6.1ms；
   - WAF 字面量密集（300 条字面量规则、仅 30 条出现，~312KB）：engine `find` 2.6ms、
-    `match_any` 2.4ms，均低于 stdlib（4.8ms / 3.8ms）。
+    `match_any` 2.4ms，均低于 per_pattern（4.8ms / 3.8ms）。
   - 无命中有界负载：engine 最快（预过滤把无候选规则整体跳过）。
 - 上述相对加速为方向性观测（release 档、单机、负载相关），非硬性阈值；记录供后续
   调优与对比。
 
 ## 后端与降级
 
-- 默认后端 `mvs`；`Options::with_backend(Backend::{Stdlib,Engine})` 显式选择。
+- 默认后端 `mvs`；`Options::with_backend(Backend::{PerPattern,Engine})` 显式选择。
 - **mvs**：Glushkov 位并行 NFA + Aho-Corasick 字面量预过滤；存在性走纯位运算快路径，
-  精确偏移由共享 `regex` 匹配器在整段上报（与 stdlib 逐字节一致）。
+  精确偏移由共享 `regex` 匹配器在整段上报（与 per_pattern 逐字节一致）。
 - **engine**：Teddy 风格 u64 位并行多字面量预过滤（单趟、首字节快速过滤 + 逐字节短路）
   + 标量 Aho-Corasick 参考执行器（tier 3 兜底 / 跨路径差分 oracle）；有界宽度且无位置锚、
   无零宽断言、不可空匹配的规则只在字面量命中点邻域窗口内验证（邻域锚定），其余规则与
-  无字面量规则整段验证。命中集由共享 `regex` 匹配器给出，与 stdlib 逐字节一致。
+  无字面量规则整段验证。命中集由共享 `regex` 匹配器给出，与 per_pattern 逐字节一致。
   - 邻域窗口正确性：窗口 `[min_end - head, max_end + tail]` 覆盖全部命中（窗口命中不可
     跨越边界，且可窗口化规则不可空匹配），故窗口内 `regex` 结果与整段一致；含 `\b`、
     `^`/`$`（行/文本锚）等零宽断言、或无界宽度、或大小写折叠（折叠可能改变匹配字节宽）

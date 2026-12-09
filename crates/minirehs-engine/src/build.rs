@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use minirehs_stdlib::Plan as StdlibPlan;
+use minirehs_per_pattern::Plan as PerPatternPlan;
 
 use crate::aho::ScalarAc;
 use crate::errors::EngineError;
@@ -26,8 +26,8 @@ pub(crate) fn build_plan(
     .iter()
     .map(|p| prefix_flags(p, case_insensitive, dot_all, multiline))
     .collect();
-  let stdlib =
-    StdlibPlan::compile(&prefixed, !report_location).map_err(|err| EngineError::Regex {
+  let per_pattern =
+    PerPatternPlan::compile(&prefixed, !report_location).map_err(|err| EngineError::Regex {
       index: err.pattern_index(),
       message: err.message().to_owned(),
     })?;
@@ -46,7 +46,7 @@ pub(crate) fn build_plan(
   let teddy = Teddy::build(&literals);
   let scalar = ScalarAc::build(&literals);
   Ok(Arc::new(EnginePlan {
-    stdlib,
+    per_pattern,
     patterns: compiled,
     literals,
     lit_to_patterns,

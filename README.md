@@ -18,11 +18,14 @@ minirehs-rs 是 [minirehs](https://github.com/yaklang/minirehs)（Go + C99 SIMD
 |---|---|---|---|
 | `mvs` | 是 | 支持 | Glushkov 位并行 NFA + Aho-Corasick 字面量预过滤；存在性走纯位运算快路径 |
 | `engine` | 否 | 支持 | Teddy 风格位并行多字面量预过滤 + 邻域窗口验证（标量 Aho-Corasick 兜底） |
-| `stdlib` | 否 | 不支持 | 逐条 `regex` 全量扫描；差分测试 oracle 与逐条基线 |
+| `per_pattern` | 否 | 不支持 | 逐条 `regex` 全量扫描；差分测试 oracle 与逐条基线 |
 
 三后端共享同一条 `regex` 命中上报路径，任意规则集/任意输入下命中集合逐字节
 一致（`tests/mvs_diff.rs`、`tests/engine_diff.rs` 差分保证）。
-`Options::with_backend(Backend::Mvs | Engine | Stdlib)` 选择，默认 `mvs`。
+`Options::with_backend(Backend::Mvs | Engine | PerPattern)` 选择，默认 `mvs`。
+
+命名对照：Rust `Backend::PerPattern`（crate `minirehs-per-pattern`）=
+Go 上游 `stdlibBackend`（Tier 4，逐条匹配 / 无预过滤）。
 
 ## 快速开始
 
@@ -58,7 +61,7 @@ minirehs::match_any(["\\bfoo\\b", "bar"], "a foo b")?;
 - `existence_only(bool)` — 只报命中不报偏移（`from`/`to` 为 `None`，
   对应 Go 上游的 `From`/`To == -1` 哨兵；存在性模式下 mvs 走 NFA 快路径）
 - `with_min_literal_len(usize)` — 预过滤字面量最小长度（只影响预过滤精度，
-  stdlib 忽略）
+  per_pattern 忽略）
 - `with_backend(Backend)` — 选择后端，默认 `mvs`
 
 可运行示例（`cargo run --example <name>`）：
@@ -85,7 +88,7 @@ crc32fast）的编译产物容器，保存后端机器态 + 规则原文；字�
 [IMAGE_FORMAT.md](IMAGE_FORMAT.md)：
 
 ```rust
-// 导出（mvs / engine；stdlib 无机器态，报 Error::ImageUnsupported）。
+// 导出（mvs / engine；per_pattern 无机器态，报 Error::ImageUnsupported）。
 let image: Vec<u8> = group.marshal_image()?;
 
 // 从内存镜像加载，跳过纯 Rust 分析（NFA 构建、字面量/窗口提取），
@@ -115,14 +118,14 @@ let group = Group::load_or_compile(
 
 扫描吞吐（M1 规则集 25 条，~358KB 负载，`benches/throughput.rs`）：
 
-| 操作 | mvs（默认） | stdlib（oracle） | engine |
+| 操作 | mvs（默认） | per_pattern（oracle） | engine |
 |---|---|---|---|
 | `match_any`（存在性） | 1.15 ms | 0.76 ms | 1.77 ms |
 | `find`（精确偏移） | 102.9 ms | 87.5 ms | 102.3 ms |
 
 engine 的相对加速在多字面量 + 有界宽度负载（预过滤定位候选、邻域窗口把验证
 收窄到命中点附近），如 WAF 字面量密集负载（300 条字面量规则，~312KB）：
-engine `find` 2.6 ms / `match_any` 2.4 ms，低于 stdlib 的 4.8 ms / 3.8 ms。
+engine `find` 2.6 ms / `match_any` 2.4 ms，低于 per_pattern 的 4.8 ms / 3.8 ms。
 M1 负载含大量 always-on 规则（`\w+`、`a+` 等无必需字面量），三后端对它们都
 走共享匹配器，故不是 engine 的甜点——详见 [RUNTIME.md](RUNTIME.md)。
 
@@ -135,13 +138,13 @@ M1 负载含大量 always-on 规则（`\w+`、`a+` 等无必需字面量），�
 逐条正则基线对比（`benches/per_pattern_baseline.rs`）：同一规则集同一输入，
 `regex::Regex` 逐条预编译（编译不计入扫描计时）后逐条扫描，无预过滤，纯
 O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`（精确
-偏移），对比 mvs / engine / stdlib 批量路径。83 条 WAF 规则集（与 M4 同
+偏移），对比 mvs / engine / per_pattern 批量路径。83 条 WAF 规则集（与 M4 同
 源）与 339 条合成 WAF 规则集两档规模、~359KB 与 ~1.03MB 两档负载，
 `--profile test` 实采（2026-12-09）：
 
 - 存在性（主口径）：mvs 1.96x / 1.90x（83 条）、**4.18x / 4.17x**
   （339 条，规则越多跳过越多、加速比越高）；engine 该负载收益弱
-  （1.08-0.22x，非其设计甜点）；stdlib 后端与裸基线同档（~0.97-0.99x），
+  （1.08-0.22x，非其设计甜点）；per_pattern 后端与裸基线同档（~0.97-0.99x），
   确认 group 框架无额外扫描开销；
 - 精确偏移（次口径）：三后端与基线同档或更慢（0.44-0.81x）——精确命中
   经共享 `regex` 匹配器整段上报，预过滤不改变验证范围（成本地板，同 M4
@@ -149,7 +152,7 @@ O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`
 
 完整数据表、规模曲线与解读见
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"逐条正则基线对比"节；
-基线与 stdlib 的命中集合差分测试见 `tests/baseline_diff.rs`。边界：对比
+基线与 per_pattern 的命中集合差分测试见 `tests/baseline_diff.rs`。边界：对比
 对象是"逐条 regex 扫描"，不是 Go 上游（上游含 C99 SIMD 内核，不在本机
 对比范围）。
 
@@ -184,7 +187,7 @@ cargo bench --bench per_pattern_baseline --profile test # 逐条正则基线对�
 ```text
 src/                        公共 API：Group、Options、Match、错误
 src/image/                  .rehs 镜像：format（头/压缩/CRC）+ 磁盘缓存
-crates/minirehs-stdlib/     stdlib 后端（regex crate，逐条）
+crates/minirehs-per-pattern/     per_pattern 后端（regex crate，逐条）
 crates/minirehs-mvs/        mvs 后端（Glushkov 位并行 NFA + 字面量预过滤）
 crates/minirehs-engine/     engine 后端（Teddy 预过滤 + 邻域窗口）
 tests/                      集成测试与差分基线
@@ -194,7 +197,7 @@ examples/                   可运行示例（example / embedded / rehs-image CL
 
 差分测试（双 oracle）：
 
-- 内部：stdlib 后端（逐条 `regex`）作 oracle，`tests/mvs_diff.rs`、
+- 内部：per_pattern 后端（逐条 `regex`）作 oracle，`tests/mvs_diff.rs`、
   `tests/engine_diff.rs` 断言三后端逐字段一致（命中集合、去重顺序、计数、
   `match_any`、流式 `scan`），`existence_only` 与精确偏移两种模式都覆盖；
 - 外部：Go 上游（yaklang/minirehs，stdlib 后端）同输入期望输出，

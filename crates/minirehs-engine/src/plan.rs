@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use minirehs_stdlib::{Hit, Plan as StdlibPlan, find_hits, is_match};
+use minirehs_per_pattern::{Hit, Plan as PerPatternPlan, find_hits, is_match};
 
 use crate::build::build_plan;
 use crate::errors::EngineError;
@@ -16,11 +16,11 @@ use crate::pattern::Pattern;
 /// executor (tier 3); a pattern whose required literal never occurs is never
 /// verified, and a windowable pattern is verified only inside the small window
 /// around its literal hits. The shared `regex`-based matcher supplies the exact
-/// hit set, so the engine backend is byte-identical to the stdlib oracle.
+/// hit set, so the engine backend is byte-identical to the per_pattern oracle.
 pub struct EnginePlan {
-  /// The shared per-pattern matcher (the stdlib oracle), used for precise hit
+  /// The shared per-pattern matcher (the per_pattern oracle), used for precise hit
   /// reporting and for the non-windowed / always-on patterns.
-  pub(crate) stdlib: StdlibPlan,
+  pub(crate) per_pattern: PerPatternPlan,
   /// The compiled state of every pattern, in compile order.
   pub(crate) patterns: Vec<Pattern>,
   /// The de-duplicated, normalized literal set shared by the prefilter paths.
@@ -179,7 +179,7 @@ impl EnginePlan {
     };
     let window = &data[lo..hi];
     if self.report_location {
-      for hit in find_hits(&self.stdlib, index, window) {
+      for hit in find_hits(&self.per_pattern, index, window) {
         // Precise mode always reports byte offsets; the `None` fallback is
         // unreachable but kept so the offset shift stays total.
         let (from, to) = match (hit.from, hit.to) {
@@ -196,7 +196,7 @@ impl EnginePlan {
       }
       return Ok(());
     }
-    if is_match(&self.stdlib, index, window)
+    if is_match(&self.per_pattern, index, window)
       && !handler(Hit {
         pattern: index,
         from: None,

@@ -148,7 +148,7 @@ pub(crate) fn backend_byte(backend: Backend) -> u8 {
   match backend {
     Backend::Mvs => 1,
     Backend::Engine => 2,
-    Backend::Stdlib => 0,
+    Backend::PerPattern => 0,
   }
 }
 

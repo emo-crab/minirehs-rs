@@ -8,11 +8,14 @@ use std::fmt;
 /// exact `regex`-based hit reporting, so all backends agree byte-for-byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Backend {
-  /// Per-pattern matching with the `regex` crate (RE2 semantics).
+  /// Per-pattern matching with the `regex` crate (RE2 semantics): every
+  /// pattern is scanned fully over the whole input with no prefiltering —
+  /// the name describes that behavior.
   ///
-  /// Serves as the correctness fallback, differential-test oracle and
-  /// performance baseline.
-  Stdlib,
+  /// Corresponds to the Go upstream's `stdlibBackend` (Tier 4 per-pattern
+  /// matching backend). Serves as the correctness fallback,
+  /// differential-test oracle and performance baseline.
+  PerPattern,
   /// Glushkov bit-parallel NFA with literal prefiltering (default).
   #[default]
   Mvs,
@@ -31,7 +34,7 @@ impl Backend {
   /// The backend's canonical name.
   pub fn as_str(&self) -> &'static str {
     match self {
-      Self::Stdlib => "stdlib",
+      Self::PerPattern => "per_pattern",
       Self::Mvs => "mvs",
       Self::Engine => "engine",
     }
@@ -103,7 +106,7 @@ impl Options {
 
   /// Minimum required-literal length for the prefiltering backends.
   ///
-  /// Affects prefilter precision only; the stdlib backend ignores it.
+  /// Affects prefilter precision only; the per_pattern backend ignores it.
   pub fn with_min_literal_len(mut self, len: usize) -> Self {
     self.min_literal_len = len;
     self

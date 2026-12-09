@@ -1,7 +1,7 @@
 //! Unit tests of the mvs backend building blocks.
 //!
 //! The NFA existence scan is checked against the `regex` crate (the same
-//! engine the stdlib oracle uses) on a battery of pattern/input pairs.
+//! engine the per_pattern oracle uses) on a battery of pattern/input pairs.
 //! Patterns the lean NFA cannot express are separately pinned to degrade.
 
 use regex::Regex;

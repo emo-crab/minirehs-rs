@@ -108,8 +108,8 @@ fn engine_case_insensitive_roundtrip() {
 }
 
 #[test]
-fn stdlib_backend_rejects_image() {
-  let options = Options::new().with_backend(Backend::Stdlib);
+fn per_pattern_backend_rejects_image() {
+  let options = Options::new().with_backend(Backend::PerPattern);
   let group = Group::build(["admin", "token=\\w+"], options).expect("build");
   let err = group.marshal_image().unwrap_err();
   assert!(

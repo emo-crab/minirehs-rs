@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use minirehs_stdlib::{Plan as StdlibPlan, Reader, Writer};
+use minirehs_per_pattern::{Plan as PerPatternPlan, Reader, Writer};
 
 use crate::aho::ScalarAc;
 use crate::build::{build_literal_index, prefix_flags};
@@ -97,7 +97,7 @@ pub fn load_machines(
     .iter()
     .map(|p| prefix_flags(p, case_insensitive, dot_all, multiline))
     .collect();
-  let stdlib = StdlibPlan::compile(&prefixed, !report_location).map_err(|err| {
+  let per_pattern = PerPatternPlan::compile(&prefixed, !report_location).map_err(|err| {
     format!(
       "pattern {}: failed to rebuild regex matcher: {}",
       err.pattern_index(),
@@ -108,7 +108,7 @@ pub fn load_machines(
   let teddy = Teddy::build(&literals);
   let scalar = ScalarAc::build(&literals);
   Ok(Arc::new(EnginePlan {
-    stdlib,
+    per_pattern,
     patterns: compiled,
     literals,
     lit_to_patterns,

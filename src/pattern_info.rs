@@ -4,7 +4,7 @@
 /// Built once at [`Group::build`](crate::Group::build). The group options
 /// are applied uniformly, so the flag fields report those effective options.
 /// The mvs backend derives anchoring from the parsed HIR (top-level text and
-/// line anchors); the stdlib backend keeps the conservative top-level string
+/// line anchors); the per_pattern backend keeps the conservative top-level string
 /// classification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatternInfo {
@@ -25,7 +25,7 @@ pub struct PatternInfo {
 /// `Start` means the pattern cannot match before the input (or a line, under
 /// multiline), `End` means it cannot match past the end, `Both` means it is
 /// pinned to the whole input (or line). The mvs backend derives it from the
-/// parsed HIR; the stdlib backend approximates it from the top-level string.
+/// parsed HIR; the per_pattern backend approximates it from the top-level string.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Anchor {
   /// No top-level anchor; the pattern may match anywhere.

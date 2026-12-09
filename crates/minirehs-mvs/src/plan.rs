@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use aho_corasick::AhoCorasick;
-use minirehs_stdlib::{Hit, Plan as StdlibPlan};
+use minirehs_per_pattern::{Hit, Plan as PerPatternPlan};
 
 use crate::errors::MvsError;
 use crate::exists::exists;
@@ -12,9 +12,9 @@ use crate::pattern::Pattern;
 ///
 /// The plan is immutable after build and safe to share across threads.
 pub struct MvsPlan {
-  /// The shared per-pattern matcher (the stdlib oracle), used for precise
+  /// The shared per-pattern matcher (the per_pattern oracle), used for precise
   /// offset reporting and for the always-on/degraded patterns.
-  pub(crate) stdlib: StdlibPlan,
+  pub(crate) per_pattern: PerPatternPlan,
   /// The compiled state of every pattern, in compile order.
   pub(crate) patterns: Vec<Pattern>,
   /// The prefilter over every prefilterable literal; `None` when no pattern
@@ -47,8 +47,8 @@ impl MvsPlan {
       .iter()
       .map(|p| prefix_flags(p, case_insensitive, dot_all, multiline))
       .collect();
-    let stdlib =
-      StdlibPlan::compile(&prefixed, !report_location).map_err(|err| MvsError::Regex {
+    let per_pattern =
+      PerPatternPlan::compile(&prefixed, !report_location).map_err(|err| MvsError::Regex {
         index: err.pattern_index(),
         message: err.message().to_owned(),
       })?;
@@ -67,7 +67,7 @@ impl MvsPlan {
     let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
     let anchors = compiled.iter().map(|pat| pat.anchors).collect();
     Ok(Arc::new(Self {
-      stdlib,
+      per_pattern,
       anchors,
       patterns: compiled,
       ac,
@@ -131,9 +131,9 @@ impl MvsPlan {
   ) -> Result<(), ()> {
     if self.report_location {
       // Precise offsets come from the shared per-pattern matcher (the same
-      // engine the stdlib oracle uses), so the hit set is byte-for-byte
+      // engine the per_pattern oracle uses), so the hit set is byte-for-byte
       // identical to the oracle by construction.
-      for hit in minirehs_stdlib::find_hits(&self.stdlib, index, data) {
+      for hit in minirehs_per_pattern::find_hits(&self.per_pattern, index, data) {
         if !handler(hit) {
           return Err(());
         }
@@ -145,7 +145,7 @@ impl MvsPlan {
     // through the shared matcher.
     let hit = match &pattern.nfa {
       Some(nfa) => exists(nfa, data),
-      None => minirehs_stdlib::is_match(&self.stdlib, index, data),
+      None => minirehs_per_pattern::is_match(&self.per_pattern, index, data),
     };
     if hit
       && !handler(Hit {

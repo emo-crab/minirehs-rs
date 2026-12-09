@@ -1,6 +1,6 @@
 //! Differential test: the per-pattern regex baseline (one precompiled
 //! `regex::Regex` per rule, no prefiltering) must report a hit set
-//! byte-for-byte identical to the stdlib backend over the same rule set and
+//! byte-for-byte identical to the per_pattern backend over the same rule set and
 //! input.
 //!
 //! This is the M5 acceptance criterion for `benches/per_pattern_baseline.rs`
@@ -161,7 +161,7 @@ fn baseline_find_all(re: &regex::Regex, data: &str) -> Vec<(usize, usize)> {
 }
 
 #[test]
-fn baseline_existence_matches_stdlib() {
+fn baseline_existence_matches_per_pattern() {
   let patterns: Vec<String> = WAF_83.iter().map(|s| s.to_string()).collect();
   let data = build_payload();
   let compiled: Vec<regex::Regex> = WAF_83
@@ -172,10 +172,10 @@ fn baseline_existence_matches_stdlib() {
     &patterns,
     Options::new()
       .existence_only(true)
-      .with_backend(Backend::Stdlib),
+      .with_backend(Backend::PerPattern),
   )
-  .expect("build stdlib group");
-  let stdlib_hits: Vec<usize> = group
+  .expect("build per_pattern group");
+  let per_pattern_hits: Vec<usize> = group
     .find(&data)
     .iter()
     .map(|m| m.pattern)
@@ -186,41 +186,41 @@ fn baseline_existence_matches_stdlib() {
     .filter(|i| baseline_existence(&compiled[*i], &data))
     .collect();
   assert_eq!(
-    baseline_hits, stdlib_hits,
+    baseline_hits, per_pattern_hits,
     "existence hit sets must agree rule by rule"
   );
   assert!(
-    !stdlib_hits.is_empty(),
+    !per_pattern_hits.is_empty(),
     "the payload must hit at least one rule"
   );
 }
 
 #[test]
-fn baseline_find_matches_stdlib() {
+fn baseline_find_matches_per_pattern() {
   let patterns: Vec<String> = WAF_83.iter().map(|s| s.to_string()).collect();
   let data = build_payload();
   let compiled: Vec<regex::Regex> = WAF_83
     .iter()
     .map(|e| regex::Regex::new(e).unwrap_or_else(|err| panic!("compile {e}: {err}")))
     .collect();
-  let group = Group::build(&patterns, Options::new().with_backend(Backend::Stdlib))
-    .expect("build stdlib group");
-  let stdlib_hits = group.find(&data);
+  let group = Group::build(&patterns, Options::new().with_backend(Backend::PerPattern))
+    .expect("build per_pattern group");
+  let per_pattern_hits = group.find(&data);
   let mut baseline_count = 0usize;
   for (index, expr) in WAF_83.iter().enumerate() {
     let baseline: Vec<(usize, usize)> = baseline_find_all(&compiled[index], &data);
-    let stdlib: Vec<(usize, usize)> = stdlib_hits
+    let per_pattern: Vec<(usize, usize)> = per_pattern_hits
       .iter()
       .filter(|m| m.pattern == index)
       .map(|m| {
         (
-          m.from.expect("stdlib precise offsets"),
-          m.to.expect("stdlib precise offsets"),
+          m.from.expect("per_pattern precise offsets"),
+          m.to.expect("per_pattern precise offsets"),
         )
       })
       .collect();
     assert_eq!(
-      baseline, stdlib,
+      baseline, per_pattern,
       "rule {index} ({expr}): per-rule hit spans must agree"
     );
     baseline_count += baseline.len();

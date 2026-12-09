@@ -8,7 +8,7 @@
 //! required literal never occurs is never verified, and a windowable pattern
 //! is verified only inside the small window around its literal hits. The
 //! shared `regex`-based matcher supplies the exact hit set, so the backend is
-//! byte-identical to the stdlib oracle.
+//! byte-identical to the per_pattern oracle.
 //!
 //! Two prefilter tiers mirror the Go upstream:
 //! - tier 2: the Teddy bit-parallel scan (the runtime path, pure Rust u64

@@ -12,7 +12,7 @@
 //! - `mvs` (default): a Glushkov bit-parallel NFA with a literal prefilter;
 //! - `engine`: a Teddy-style multi-literal prefilter plus neighborhood-window
 //!   verification;
-//! - `stdlib`: per-pattern matching with the `regex` crate (RE2 semantics, no
+//! - `per_pattern`: per-pattern matching with the `regex` crate (RE2 semantics, no
 //!   backtracking), the correctness oracle and the performance baseline.
 //!
 //! # Example

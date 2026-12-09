@@ -36,6 +36,6 @@ pub(crate) trait ScanPlan: Send + Sync {
   fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool;
 
   /// The compiled machine state in the image machine-blob form, or `None` for
-  /// a backend that cannot be exported to an image (the stdlib oracle).
+  /// a backend that cannot be exported to an image (the per_pattern oracle).
   fn machines(&self) -> Option<Vec<u8>>;
 }

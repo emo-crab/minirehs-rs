@@ -29,7 +29,7 @@
 | --- | --- | --- | --- |
 | 0 | magic | `[u8;4]` | ASCII `REHS` |
 | 4 | version | `u32` | 当前 = 1 |
-| 8 | backend | `u8` | `1`=mvs，`2`=engine（stdlib 不可导出） |
+| 8 | backend | `u8` | `1`=mvs，`2`=engine（per_pattern 不可导出） |
 | 9 | flags | `u8` | bit0 case_insensitive / bit1 dot_all / bit2 multiline / bit3 report_location |
 | 10 | min_literal_len | `u32` | 最小必需字面量长度 |
 | 14 | n_patterns | `u32` | 规则条数 |

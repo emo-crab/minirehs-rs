@@ -1,13 +1,13 @@
 //! Internal differential tests for the engine backend:
 //! - the Teddy path and the scalar Aho-Corasick path must report the same
 //!   `(literal, start)` occurrence set (cross-path differential);
-//! - the engine plan must report the same hits as the stdlib oracle for a
+//! - the engine plan must report the same hits as the per_pattern oracle for a
 //!   range of windowed, non-windowed, case-insensitive, multiline and
 //!   anchored patterns, in both precise-offset and existence-only modes.
 
 use std::collections::BTreeSet;
 
-use minirehs_stdlib::{Hit, Plan as StdlibPlan};
+use minirehs_per_pattern::{Hit, Plan as PerPatternPlan};
 
 use crate::aho::ScalarAc;
 use crate::teddy::Teddy;
@@ -94,9 +94,9 @@ struct OCase {
   exist: bool,
 }
 
-/// The engine plan must be byte-identical to the stdlib oracle.
+/// The engine plan must be byte-identical to the per_pattern oracle.
 #[test]
-fn engine_matches_stdlib_oracle() {
+fn engine_matches_per_pattern_oracle() {
   let cases = [
     OCase {
       patterns: &["admin", "token=\\w{1,8}", "user", "cafe"],
@@ -171,18 +171,18 @@ fn engine_matches_stdlib_oracle() {
         }
       })
       .collect();
-    let stdlib = StdlibPlan::compile(&prefixed, case.exist).unwrap();
+    let per_pattern = PerPatternPlan::compile(&prefixed, case.exist).unwrap();
     let mut eng: Vec<(usize, Option<usize>, Option<usize>)> = Vec::new();
     plan.scan(case.data, &mut |h: Hit| {
       eng.push((h.pattern, h.from, h.to));
       true
     });
     let mut std: Vec<(usize, Option<usize>, Option<usize>)> = Vec::new();
-    minirehs_stdlib::run(&stdlib, case.data, &mut |h: Hit| {
+    minirehs_per_pattern::run(&per_pattern, case.data, &mut |h: Hit| {
       std.push((h.pattern, h.from, h.to));
       true
     });
-    assert_eq!(eng, std, "engine vs stdlib for case {case:?}");
+    assert_eq!(eng, std, "engine vs per_pattern for case {case:?}");
   }
 }
 

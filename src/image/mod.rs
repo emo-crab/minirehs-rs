@@ -86,7 +86,7 @@ pub(crate) fn cheap_valid(data: &[u8]) -> bool {
 /// Frames `machines` and `patterns` into the payload bytes:
 /// `u64 machine_len | machine_blob | per pattern: u32 expr_len | expr bytes`.
 fn frame(machines: &[u8], patterns: &[String]) -> Vec<u8> {
-  let mut w = minirehs_stdlib::Writer::new();
+  let mut w = minirehs_per_pattern::Writer::new();
   w.u64(machines.len() as u64);
   w.bytes(machines);
   for pattern in patterns {
@@ -98,7 +98,7 @@ fn frame(machines: &[u8], patterns: &[String]) -> Vec<u8> {
 /// Reads the payload bytes, or an [`Error::ImageCorrupt`] when the payload is
 /// truncated, malformed, or longer than its header claims.
 fn unframe(buf: &[u8], n_patterns: usize) -> Result<(Vec<String>, Vec<u8>)> {
-  let mut r = minirehs_stdlib::Reader::new(buf);
+  let mut r = minirehs_per_pattern::Reader::new(buf);
   let machine_len = r.u64().ok_or_else(|| corrupt("machine length"))? as usize;
   let machines = r
     .take(machine_len)

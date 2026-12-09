@@ -1,8 +1,8 @@
 //! Differential test: the mvs backend must report a hit set byte-for-byte
-//! identical to the stdlib oracle for the same patterns and input.
+//! identical to the per_pattern oracle for the same patterns and input.
 //!
 //! This is the M2 acceptance criterion. Every case is run through both the
-//! mvs backend (the default) and the explicit stdlib backend, in both
+//! mvs backend (the default) and the explicit per_pattern backend, in both
 //! precise-offset and existence-only modes, and the full report (pattern
 //! index, `from`, `to`, value, dedup order, counts, `match_any` and the
 //! `scan` stream) is compared field by field.
@@ -174,11 +174,11 @@ fn report<'g>(group: &'g Group, data: &str) -> (Vec<Match>, Vec<usize>, Vec<&'g 
 fn compare(c: &Case) {
   let mvs = Group::build(c.patterns, options(c.flags, Backend::Mvs))
     .unwrap_or_else(|err| panic!("case {}: mvs build failed: {err}", c.name));
-  let stdlib = Group::build(c.patterns, options(c.flags, Backend::Stdlib))
-    .unwrap_or_else(|err| panic!("case {}: stdlib build failed: {err}", c.name));
+  let per_pattern = Group::build(c.patterns, options(c.flags, Backend::PerPattern))
+    .unwrap_or_else(|err| panic!("case {}: per_pattern build failed: {err}", c.name));
 
   let (m_hits, m_idx, m_pat, m_count, m_any) = report(&mvs, c.data);
-  let (s_hits, s_idx, s_pat, s_count, s_any) = report(&stdlib, c.data);
+  let (s_hits, s_idx, s_pat, s_count, s_any) = report(&per_pattern, c.data);
 
   assert_eq!(m_hits.len(), s_hits.len(), "case {}: hit count", c.name);
   for (i, (m, s)) in m_hits.iter().zip(s_hits.iter()).enumerate() {
@@ -204,7 +204,7 @@ fn compare(c: &Case) {
     true
   });
   let mut s_stream: Vec<Match> = Vec::new();
-  stdlib.scan(c.data, |m| {
+  per_pattern.scan(c.data, |m| {
     s_stream.push(*m);
     true
   });
@@ -212,7 +212,7 @@ fn compare(c: &Case) {
 }
 
 #[test]
-fn mvs_matches_stdlib_oracle() {
+fn mvs_matches_per_pattern_oracle() {
   for c in CASES {
     compare(c);
   }

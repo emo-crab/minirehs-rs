@@ -10,7 +10,7 @@
 //! - existence-only: the NFA decides existence with pure bit-parallel
 //!   arithmetic and reports a sentinel hit (`from`/`to` `None`);
 //! - precise offsets: the hit spans come from the shared `regex`-based
-//!   matcher, so the hit set is byte-for-byte identical to the stdlib
+//!   matcher, so the hit set is byte-for-byte identical to the per_pattern
 //!   oracle by construction.
 //!
 //! Patterns the lean NFA cannot express (word boundaries, non-top-level

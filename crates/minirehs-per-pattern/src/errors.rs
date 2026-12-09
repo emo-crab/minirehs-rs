@@ -1,8 +1,8 @@
 use thiserror::Error;
 
-/// Error type of the stdlib backend.
+/// Error type of the per_pattern backend.
 #[derive(Debug, Error)]
-pub enum StdlibError {
+pub enum PerPatternError {
   /// A pattern failed to compile by the `regex` crate.
   ///
   /// `index` is the position of the pattern within the compile input.
@@ -15,7 +15,7 @@ pub enum StdlibError {
   },
 }
 
-impl StdlibError {
+impl PerPatternError {
   /// The zero-based index of the failing pattern.
   pub fn pattern_index(&self) -> usize {
     match self {

@@ -171,10 +171,10 @@ fn options_of(args: &BuildArgs) -> Result<Options, String> {
   let backend = match args.backend.as_str() {
     "mvs" => Backend::Mvs,
     "engine" => Backend::Engine,
-    "stdlib" => Backend::Stdlib,
+    "per_pattern" => Backend::PerPattern,
     other => {
       return Err(format!(
-        "unknown backend '{other}' (expected mvs, engine or stdlib)"
+        "unknown backend '{other}' (expected mvs, engine or per_pattern)"
       ));
     }
   };

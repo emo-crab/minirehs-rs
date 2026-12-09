@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use minirehs_stdlib::{Plan as StdlibPlan, Reader, Writer};
+use minirehs_per_pattern::{Plan as PerPatternPlan, Reader, Writer};
 
 use crate::nfa::Nfa;
 use crate::pattern::Pattern;
@@ -182,7 +182,7 @@ pub fn load_machines(
     .iter()
     .map(|p| prefix_flags(p, case_insensitive, dot_all, multiline))
     .collect();
-  let stdlib = StdlibPlan::compile(&prefixed, !report_location).map_err(|err| {
+  let per_pattern = PerPatternPlan::compile(&prefixed, !report_location).map_err(|err| {
     format!(
       "pattern {}: failed to rebuild regex matcher: {}",
       err.pattern_index(),
@@ -192,7 +192,7 @@ pub fn load_machines(
   let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
   let anchors = compiled.iter().map(|pat| pat.anchors).collect();
   Ok(Arc::new(MvsPlan {
-    stdlib,
+    per_pattern,
     anchors,
     patterns: compiled,
     ac,

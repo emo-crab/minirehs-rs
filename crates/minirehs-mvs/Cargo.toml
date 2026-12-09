@@ -11,7 +11,7 @@ name = "minirehs_mvs"
 
 [dependencies]
 aho-corasick = "1.1"
-minirehs-stdlib = { path = "../minirehs-stdlib" }
+minirehs-per-pattern = { path = "../minirehs-per-pattern" }
 regex = "1.13"
 regex-syntax = "0.8.12"
 thiserror = "2"

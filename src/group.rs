@@ -80,7 +80,7 @@ impl Group {
   ///
   /// The image carries the backend's machine state (each pattern's NFA,
   /// required literals and anchoring for `mvs`; literals and windows for
-  /// `engine`) plus the expressions verbatim. The stdlib backend has no
+  /// `engine`) plus the expressions verbatim. The per_pattern backend has no
   /// machine to export and fails with [`Error::ImageUnsupported`](crate::Error).
   pub fn marshal_image(&self) -> crate::Result<Vec<u8>> {
     let options = self.options();

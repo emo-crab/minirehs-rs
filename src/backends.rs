@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use minirehs_engine::EnginePlan;
 use minirehs_mvs::MvsPlan;
-use minirehs_stdlib::Plan;
+use minirehs_per_pattern::Plan;
 
 use crate::backend::{Backend, ScanPlan};
 use crate::errors::{Error, Result};
@@ -36,7 +36,7 @@ pub(crate) fn compile_group(
     }
   }
   let backend: Arc<dyn Backend> = match options.backend() {
-    crate::Backend::Stdlib => Arc::new(StdlibBackend),
+    crate::Backend::PerPattern => Arc::new(PerPatternBackend),
     crate::Backend::Mvs => Arc::new(MvsBackend),
     crate::Backend::Engine => Arc::new(EngineBackend),
   };
@@ -152,9 +152,9 @@ impl ScanPlan for MvsPlanWrapper {
   }
 }
 
-struct StdlibBackend;
+struct PerPatternBackend;
 
-impl Backend for StdlibBackend {
+impl Backend for PerPatternBackend {
   fn compile(
     &self,
     options: &Options,
@@ -162,28 +162,28 @@ impl Backend for StdlibBackend {
     _pattern_index: usize,
   ) -> std::result::Result<(Arc<dyn ScanPlan>, usize, Vec<Anchor>), Error> {
     // Recompile each pattern with the group-level flag prefix (Go upstream
-    // buildExprWithFlags order: (?i)(?s)(?m)). The stdlib error already
+    // buildExprWithFlags order: (?i)(?s)(?m)). The per_pattern error already
     // carries the failing pattern's index.
     let prefixed = patterns
       .iter()
       .map(|p| prefix_flags(p, options))
       .collect::<Vec<_>>();
     let plan = Plan::compile(&prefixed, options.existence_only_enabled())?;
-    // The stdlib backend pre-filters nothing: every pattern is always-on, and
+    // The per_pattern backend pre-filters nothing: every pattern is always-on, and
     // anchoring stays the conservative top-level classification.
     let anchors = patterns
       .iter()
       .map(|expression| PatternInfo::from_expression(expression))
       .collect();
-    Ok((Arc::new(StdlibPlan(plan)), patterns.len(), anchors))
+    Ok((Arc::new(PerPatternPlan(plan)), patterns.len(), anchors))
   }
 }
 
-struct StdlibPlan(Plan);
+struct PerPatternPlan(Plan);
 
-impl ScanPlan for StdlibPlan {
+impl ScanPlan for PerPatternPlan {
   fn scan(&self, data: &str, handler: &mut dyn FnMut(Match) -> bool) -> bool {
-    minirehs_stdlib::run(&self.0, data, &mut |hit| {
+    minirehs_per_pattern::run(&self.0, data, &mut |hit| {
       handler(Match {
         pattern: hit.pattern,
         from: hit.from,
@@ -193,7 +193,7 @@ impl ScanPlan for StdlibPlan {
   }
 
   fn machines(&self) -> Option<Vec<u8>> {
-    // The stdlib oracle has no compiled machine of its own to export.
+    // The per_pattern oracle has no compiled machine of its own to export.
     None
   }
 }
@@ -263,8 +263,8 @@ pub(crate) fn load_plan(
         .collect();
       Ok((Arc::new(EnginePlanWrapper { plan }), always_on, anchors))
     }
-    crate::Backend::Stdlib => Err(Error::ImageUnsupported {
-      backend: crate::Backend::Stdlib.to_string(),
+    crate::Backend::PerPattern => Err(Error::ImageUnsupported {
+      backend: crate::Backend::PerPattern.to_string(),
     }),
   }
 }

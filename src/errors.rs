@@ -2,7 +2,7 @@ use thiserror::Error;
 
 use minirehs_engine::EngineError;
 use minirehs_mvs::MvsError;
-use minirehs_stdlib::StdlibError;
+use minirehs_per_pattern::PerPatternError;
 
 /// The error type of the minirehs public API.
 #[derive(Debug, Error)]
@@ -20,7 +20,7 @@ pub enum Error {
 
   /// A pattern expression could not be compiled by the selected backend.
   #[error(transparent)]
-  Backend(#[from] StdlibError),
+  Backend(#[from] PerPatternError),
 
   /// The requested backend has not been implemented yet.
   #[error("backend '{backend}' is not available in this release")]
