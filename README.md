@@ -47,11 +47,11 @@ C SIMD kernels. Matching semantics follow RE2 (leftmost, no backtracking).
 
 ### Backends
 
-| Backend  | Status    | Strategy                                                        |
-| -------- | --------- | --------------------------------------------------------------- |
-| `mvs`    | shipped   | Glushkov bit-parallel NFA + Aho-Corasick literal prefilter (default) |
-| `engine` | shipped   | Teddy-style bit-parallel multi-literal prefilter + neighborhood-window verification (+ scalar Aho-Corasick reference path) |
-| `stdlib` | shipped   | per-pattern `regex` crate matching; correctness oracle and baseline |
+| Backend  | Status    | `.rehs` image | Strategy                                                        |
+| -------- | --------- | ------------- | --------------------------------------------------------------- |
+| `mvs`    | shipped   | yes           | Glushkov bit-parallel NFA + Aho-Corasick literal prefilter (default) |
+| `engine` | shipped   | yes           | Teddy-style bit-parallel multi-literal prefilter + neighborhood-window verification (+ scalar Aho-Corasick reference path) |
+| `stdlib` | shipped   | no            | per-pattern `regex` crate matching; correctness oracle and baseline |
 
 All backends must produce byte-identical hit sets for the same pattern set and
 input; the stdlib backend is the internal oracle in differential tests, and a
@@ -120,20 +120,93 @@ reproduces Go's exact hybrid; this is a known, pinned divergence
 M1 differential corpus (ASCII). Byte-level backends (M2/M3) must decide their
 class semantics before byte-exact unicode parity.
 
+## Compile images, disk cache and CLI toolchain (M4)
+
+A compiled group can be exported to a portable `.rehs` image and re-loaded
+without re-running the pure-Rust compile analysis (Glushkov NFA, literal and
+window extraction). The image is a versioned, CRC-checked, deflate-compressed
+container (`flate2` pure-Rust miniz backend + `crc32fast`); the byte layout is
+documented in [`IMAGE_FORMAT.md`](IMAGE_FORMAT.md).
+
+```rust
+// Export the compiled machine state (mvs / engine; stdlib has no image).
+let image: Vec<u8> = group.marshal_image()?;
+
+// Re-load it later — the hit set is identical to a fresh build.
+let group = Group::load_image(&image)?;
+
+// Disk cache: keyed by a compile-identity hash; a miss compiles and writes
+// atomically, a corrupt entry falls back to recompiling and is replaced.
+let group = Group::load_or_compile(
+  std::path::Path::new(".cache"),
+  ["admin", "token=\\w+"],
+  Options::new(),
+)?;
+```
+
+Validation is explicit, never a panic: bad magic / unknown backend tag /
+unsupported version → `Error::ImageIncompatible`; bad CRC / lengths /
+machine blob → `Error::ImageCorrupt`; cache I/O → `Error::ImageIo`. Images
+of a different backend or version are refused, so a format change is always
+an explicit rejection of the old image.
+
+The CLI toolchain (`examples/rehs-image`, argh-based) builds images from a
+JSON rules file and verifies them against the current compiler:
+
+```sh
+cargo run --example rehs-image -- build \
+  --patterns rules.json --out rules.rehs [--backend mvs|engine] \
+  [--case-insensitive] [--dot-all] [--multiline] [--existence-only] [--min-literal-len N]
+cargo run --example rehs-image -- build --patterns rules.json --out rules.rehs --check
+cargo run --example rehs-image -- scan --image rules.rehs [--input file | stdin] [--matched | --any]
+```
+
+`examples/embedded` shows compile-time embedding: a generated
+`examples/rules.rehs` (from `examples/embedded-patterns.json`) is pulled in
+with `include_bytes!` and scanned via `Group::load_image` at startup.
+Regenerate the image after changing the patterns (`--check` catches a stale
+one).
+
+The shared `regex` matcher is **not** serialized in the image (the pure-Rust
+crate exposes no stable search-automaton serialization); it is rebuilt on
+load from the stored expressions. Compile/load numbers and why the speedup
+is bounded by that cost floor are in [`RUNTIME_PERFORMANCE.md`](RUNTIME_PERFORMANCE.md).
+
+## Performance
+
+- Scan throughput (M1 rule set, ~358 KB, all three backends) and the
+  engine backend's relative speedup on multi-literal / wide-bounded-context
+  payloads: `RUNTIME.md`, reproducible via
+  `cargo bench --bench throughput --profile test`.
+- Image compile/load/cache timing and image sizes: `RUNTIME_PERFORMANCE.md`,
+  reproducible via `cargo bench --bench compile_store --profile test`.
+
 ## Getting Started
 
 ```sh
 cargo build --workspace
-cargo test --workspace      # unit + Go-upstream differential tests
+cargo test --workspace      # unit + differential + image round-trip/cache tests
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo fmt --all --check
 cargo run --example example
+cargo bench --bench throughput --profile test       # scan throughput
+cargo bench --bench compile_store --profile test    # image compile/load/cache
 ```
 
 ### Development layout
 
 ```text
-src/                        public API: Group, Options, Match, errors
+src/                        public API: Group, Options, Match, errors, image
+src/image/                  .rehs image: format (header/compress/crc) + disk cache
 crates/minirehs-stdlib/     stdlib backend (regex crate, per-pattern)
+crates/minirehs-mvs/        mvs backend (Glushkov bit-parallel NFA + literal prefilter)
+crates/minirehs-engine/     engine backend (Teddy prefilter + neighborhood windows)
+tests/image_roundtrip.rs    MarshalImage→LoadImage byte-identical round-trips
+tests/image_cache.rs        disk cache: hit / corrupt fallback / identity miss
+tests/image_errors.rs       corrupt & incompatible image rejection
+examples/rehs-image/        argh CLI: build/check/scan .rehs images
+examples/embedded.rs        compile-time-embedded image (include_bytes!)
+benches/compile_store.rs    image compile/load/cache timing + sizes
 tests/gooracle.rs           Go-upstream differential test (static expected data)
 tests/gooracle_data.rs      expected hit sets from the Go upstream stdlib backend
 ```
@@ -151,7 +224,7 @@ requires a Go toolchain and the upstream checkout and is not part of
 - [x] M1 — skeleton, core model, stdlib oracle backend, Go differential baseline
 - [x] M2 — `mvs` backend (Glushkov bit-parallel NFA, literal prefilter, exact offsets, default)
 - [x] M3 — `engine` backend (Teddy-style bit-parallel prefilter, neighborhood-window verification, scalar Aho-Corasick reference path)
-- [ ] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
+- [x] M4 — `.rehs` image format, disk cache, CLI toolchain, benchmarks and performance docs
 
 ## Contributing
 

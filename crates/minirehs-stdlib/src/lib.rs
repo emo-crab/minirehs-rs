@@ -5,10 +5,12 @@
 //! performance baseline for the prefiltering backends.
 
 mod errors;
+mod io;
 mod plan;
 
 #[cfg(test)]
 mod tests;
 
 pub use errors::StdlibError;
+pub use io::{Reader, Writer};
 pub use plan::{Hit, Plan, find_hits, is_match, run};

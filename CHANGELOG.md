@@ -6,6 +6,38 @@
 
 ### Added
 
+- M4: compile-image persistence and the CLI toolchain
+  - `.rehs` image format (`src/image`, documented in `IMAGE_FORMAT.md`): a
+    versioned, CRC-checked, deflate-compressed (pure-Rust flate2 miniz backend)
+    container of the compiled machine state + the pattern expressions
+    verbatim; `Group::marshal_image()` / `Group::load_image()` round-trip a
+    group byte-identically to a fresh build (the hit set is unchanged because
+    the exact matcher is rebuilt from the stored expressions). Explicit
+    `ImageIncompatible` (bad magic / unknown backend / unsupported version) and
+    `ImageCorrupt` (bad CRC / lengths / machine blob) errors; old or foreign
+    images are refused, never guessed at. The shared `regex` matcher is not
+    serialized (the crate exposes no stable search-automaton serialization) and
+    is rebuilt on load — see `RUNTIME_PERFORMANCE.md` for the cost breakdown.
+  - Disk cache `Group::load_or_compile(dir, patterns, options)`: keyed by a
+    FNV-1a-64 compile-identity hash; a miss compiles and writes atomically
+    (temp file + fsync + rename), a corrupt entry falls back to recompiling
+    and is replaced; a change to any expression, the pattern order, or any
+    effective option misses the cache.
+  - `rehs-image` CLI (`examples/rehs-image`, argh): `build` (JSON rules file →
+    `.rehs`), `build --check` (verify a committed image against the current
+    compiler), `scan` (load an image and scan an input / stdin).
+  - `examples/embedded`: compile-time-embedded image (`include_bytes!`) with a
+    generated `examples/rules.rehs` from `examples/embedded-patterns.json`.
+- Tests: `tests/image_roundtrip.rs` (MarshalImage→LoadImage byte-identical for
+  mvs + engine in both reporting modes and flag variants, stdlib rejects
+  images), `tests/image_cache.rs` (hit / corrupt fallback / identity miss /
+  I/O error), `tests/image_errors.rs` (truncated / CRC / magic / version /
+  backend-tag rejection, no panics).
+- Benchmark `benches/compile_store.rs` (image compile vs load vs disk-cache-hit
+  timing + image sizes); performance and cost-floor analysis documented in
+  `RUNTIME_PERFORMANCE.md`; README rewritten for M4 (backends image-support
+  table, image/cache/CLI usage, performance summary, dev layout).
+
 - M3: `engine` backend (`crates/minirehs-engine`) — a Teddy-style pure-Rust u64
   bit-parallel multi-literal prefilter (single pass, first-byte quick-check and
   per-byte short-circuit; a length group beyond 64 literals is split across

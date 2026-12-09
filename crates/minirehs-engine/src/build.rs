@@ -62,7 +62,9 @@ pub(crate) fn build_plan(
 ///
 /// Literals are de-duplicated (a pattern can contribute several); the third
 /// return lists the patterns with no usable literal (always-on).
-fn build_literal_index(patterns: &[Pattern]) -> (Vec<Vec<u8>>, Vec<Vec<usize>>, Vec<usize>) {
+pub(crate) fn build_literal_index(
+  patterns: &[Pattern],
+) -> (Vec<Vec<u8>>, Vec<Vec<usize>>, Vec<usize>) {
   let mut literals: Vec<Vec<u8>> = Vec::new();
   let mut lit_to_patterns: Vec<Vec<usize>> = Vec::new();
   let mut always_on = Vec::new();
@@ -90,7 +92,12 @@ fn build_literal_index(patterns: &[Pattern]) -> (Vec<Vec<u8>>, Vec<Vec<usize>>, 
 
 /// Builds the flag-prefixed expression of one pattern (Go upstream order `i`,
 /// `s`, `m`).
-fn prefix_flags(expr: &str, case_insensitive: bool, dot_all: bool, multiline: bool) -> String {
+pub(crate) fn prefix_flags(
+  expr: &str,
+  case_insensitive: bool,
+  dot_all: bool,
+  multiline: bool,
+) -> String {
   let mut prefix = String::new();
   if case_insensitive {
     prefix.push('i');

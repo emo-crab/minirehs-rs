@@ -159,6 +159,16 @@ impl MvsPlan {
     Ok(())
   }
 
+  /// The compiled machine state in the image machine-blob form (each
+  /// pattern's optional NFA, its normalized literals and its anchors).
+  ///
+  /// This is the opaque per-backend payload the `.rehs` image carries: it
+  /// holds no regex-matcher or prefilter state, both of which are rebuilt at
+  /// load.
+  pub fn machines(&self) -> Vec<u8> {
+    crate::machine::encode(&self.patterns)
+  }
+
   /// The number of patterns verified on every scan (no usable literal or
   /// degraded), for group metadata.
   pub fn num_always_on(&self) -> usize {
@@ -175,7 +185,9 @@ impl MvsPlan {
 ///
 /// Literals are de-duplicated (a pattern can contribute several); `ac` is
 /// `None` when there is no literal at all.
-fn build_prefilter(patterns: &[Pattern]) -> (Option<AhoCorasick>, Vec<Vec<usize>>, Vec<usize>) {
+pub(crate) fn build_prefilter(
+  patterns: &[Pattern],
+) -> (Option<AhoCorasick>, Vec<Vec<usize>>, Vec<usize>) {
   let mut literals: Vec<Vec<u8>> = Vec::new();
   let mut lit_to_patterns: Vec<Vec<usize>> = Vec::new();
   let mut always_on = Vec::new();

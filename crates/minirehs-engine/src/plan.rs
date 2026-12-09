@@ -213,6 +213,17 @@ impl EnginePlan {
   pub fn num_always_on(&self) -> usize {
     self.always_on.len()
   }
+
+  /// The compiled machine state in the image machine-blob form (each
+  /// pattern's normalized literals and, when windowable, its neighborhood
+  /// window).
+  ///
+  /// This is the opaque per-backend payload the `.rehs` image carries: it
+  /// holds no regex-matcher or prefilter state, both of which are rebuilt at
+  /// load.
+  pub fn machines(&self) -> Vec<u8> {
+    crate::machine::encode(&self.patterns)
+  }
 }
 
 /// Records one literal hit into the owning patterns' running bounds.

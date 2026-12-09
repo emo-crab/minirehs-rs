@@ -20,6 +20,7 @@ mod aho;
 mod build;
 mod errors;
 mod literals;
+mod machine;
 mod pattern;
 mod plan;
 mod teddy;
@@ -30,4 +31,5 @@ mod windows;
 mod tests;
 
 pub use errors::EngineError;
+pub use machine::load_machines;
 pub use plan::EnginePlan;

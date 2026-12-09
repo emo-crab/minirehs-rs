@@ -36,6 +36,34 @@ pub enum Error {
   /// A pattern could not be compiled by the engine backend.
   #[error(transparent)]
   Engine(#[from] EngineError),
+
+  /// The selected backend cannot produce or consume a compile image.
+  #[error("image: backend '{backend}' does not support compile images")]
+  ImageUnsupported {
+    /// The backend's canonical name.
+    backend: String,
+  },
+
+  /// The image's version or feature bits are not supported by this build.
+  #[error("image: incompatible: {reason}")]
+  ImageIncompatible {
+    /// A human-readable explanation of the incompatibility.
+    reason: String,
+  },
+
+  /// The image failed an integrity check (magic, length, or CRC).
+  #[error("image: corrupt: {reason}")]
+  ImageCorrupt {
+    /// A human-readable explanation of the integrity failure.
+    reason: String,
+  },
+
+  /// A disk-cache file could not be read or written.
+  #[error("image cache I/O: {reason}")]
+  ImageIo {
+    /// The underlying I/O message.
+    reason: String,
+  },
 }
 
 /// Convenience result type alias for the public API.

@@ -98,6 +98,10 @@ impl ScanPlan for EnginePlanWrapper {
       })
     })
   }
+
+  fn machines(&self) -> Option<Vec<u8>> {
+    Some(self.plan.machines())
+  }
 }
 
 struct MvsBackend;
@@ -142,6 +146,10 @@ impl ScanPlan for MvsPlanWrapper {
       })
     })
   }
+
+  fn machines(&self) -> Option<Vec<u8>> {
+    Some(self.plan.machines())
+  }
 }
 
 struct StdlibBackend;
@@ -183,6 +191,11 @@ impl ScanPlan for StdlibPlan {
       })
     })
   }
+
+  fn machines(&self) -> Option<Vec<u8>> {
+    // The stdlib oracle has no compiled machine of its own to export.
+    None
+  }
 }
 
 /// Builds the flag-prefixed expression of one pattern.
@@ -204,5 +217,54 @@ fn prefix_flags(expr: &str, options: &Options) -> String {
     expr.to_owned()
   } else {
     format!("(?{prefix}){expr}")
+  }
+}
+
+/// Rebuilds a scan plan from an image machine blob and its expressions,
+/// dispatching on the backend recorded in the image.
+pub(crate) fn load_plan(
+  patterns: &[String],
+  options: &Options,
+  machines: &[u8],
+) -> Result<(Arc<dyn ScanPlan>, usize, Vec<Anchor>)> {
+  match options.backend() {
+    crate::Backend::Mvs => {
+      let plan = minirehs_mvs::load_machines(
+        patterns,
+        options.case_insensitive_enabled(),
+        options.dot_all_enabled(),
+        options.multiline_enabled(),
+        !options.existence_only_enabled(),
+        machines,
+      )
+      .map_err(|reason| Error::ImageCorrupt { reason })?;
+      let always_on = plan.num_always_on();
+      let anchors = plan
+        .pattern_anchors()
+        .iter()
+        .map(|&(start, end)| Anchor::from_parts(start, end))
+        .collect();
+      Ok((Arc::new(MvsPlanWrapper { plan }), always_on, anchors))
+    }
+    crate::Backend::Engine => {
+      let plan = minirehs_engine::load_machines(
+        patterns,
+        options.case_insensitive_enabled(),
+        options.dot_all_enabled(),
+        options.multiline_enabled(),
+        !options.existence_only_enabled(),
+        machines,
+      )
+      .map_err(|reason| Error::ImageCorrupt { reason })?;
+      let always_on = plan.num_always_on();
+      let anchors = patterns
+        .iter()
+        .map(|expression| PatternInfo::from_expression(expression))
+        .collect();
+      Ok((Arc::new(EnginePlanWrapper { plan }), always_on, anchors))
+    }
+    crate::Backend::Stdlib => Err(Error::ImageUnsupported {
+      backend: crate::Backend::Stdlib.to_string(),
+    }),
   }
 }

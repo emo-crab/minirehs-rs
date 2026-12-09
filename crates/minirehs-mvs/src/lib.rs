@@ -20,6 +20,7 @@
 mod errors;
 mod exists;
 mod literal;
+mod machine;
 mod nfa;
 mod nfa_alphabet;
 mod nfa_build;
@@ -30,4 +31,5 @@ mod plan;
 mod tests;
 
 pub use errors::MvsError;
+pub use machine::load_machines;
 pub use plan::MvsPlan;

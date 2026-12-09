@@ -3,7 +3,7 @@ name = "minirehs"
 version = "0.1.0"
 edition = "2024"
 authors = ["root@kali-team.cn"]
-include = ["LICENSE", "Cargo.toml", "src/**/*.rs", "crates/**/*.rs", "examples/**/*.rs", "tests/**/*.rs", "README.md"]
+include = ["LICENSE", "Cargo.toml", "src/**/*.rs", "crates/**/*.rs", "examples/**/*.rs", "examples/**/src/**/*.rs", "tests/**/*.rs", "README.md"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace]
@@ -31,15 +31,31 @@ opt-level = 3
 
 [dependencies]
 minirehs-stdlib = { path = "crates/minirehs-stdlib" }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+crc32fast = "1"
 minirehs-mvs = { path = "crates/minirehs-mvs" }
 minirehs-engine = { path = "crates/minirehs-engine" }
 thiserror = "2"
 tracing = "0.1"
 
 [dev-dependencies]
+argh = "0.1.19"
 criterion = "0.8"
+serde_json = "1"
 
 [[bench]]
 name = "throughput"
 harness = false
+
+[[bench]]
+name = "compile_store"
+harness = false
+
+[[example]]
+name = "rehs-image"
+path = "examples/rehs-image/src/main.rs"
+
+[[example]]
+name = "embedded"
+path = "examples/embedded.rs"
 

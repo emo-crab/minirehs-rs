@@ -33,6 +33,7 @@ mod backend;
 mod backends;
 mod errors;
 mod group;
+mod image;
 mod info;
 mod r#match;
 mod match_any;
