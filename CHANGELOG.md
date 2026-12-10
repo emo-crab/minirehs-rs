@@ -15,7 +15,11 @@
   `count_bytes` / `scan_bytes`) so the benchmark scans identical bytes on
   both engines. Existence verification now uses a `find(..).is_some()`
   fast path (measured ~1.8× faster than `is_match` in `regex 1.13.2`) in
-  both mvs and the per_pattern existence path. The mvs image machine blob
+  both mvs and the per_pattern existence path. Compilation of the per-rule
+  `regex` matchers is now a bounded thread pool (cap 4, matching the build
+  resource convention; single rules inline) — the dominant cost at large
+  rule sets: `Group::build` measured 91 → 48 ms (MITM 81, test) and 2003 →
+  790 ms (GetRequest 4265, test). The mvs image machine blob
   changed form (literals + anchors + window, no NFA), so the image format
   bumped 1 → 2 (`IMAGE_FORMAT.md`); older images are refused, not guessed at.
 

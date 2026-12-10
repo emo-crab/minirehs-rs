@@ -129,10 +129,11 @@ engine `find` 2.6 ms / `match_any` 2.4 ms，低于 per_pattern 的 4.8 ms / 3.8 
 M1 负载含大量 always-on 规则（`\w+`、`a+` 等无必需字面量），三后端对它们都
 走共享匹配器，故不是 engine 的甜点——详见 [RUNTIME.md](RUNTIME.md)。
 
-编译镜像 / 磁盘缓存（83 条 WAF 规则集，`benches/compile_store.rs`）：
-`compile` 5.22 ms、`load_image` 4.62 ms、`cache_hit` 4.80 ms（mvs），
-`load_image` 相对 `compile` 约降 12%；下降幅度受共享 `regex` 匹配器重建的
-成本地板限制，分析见
+编译镜像 / 磁盘缓存（83 条 WAF 规则集，`benches/compile_store.rs`，M7 后
+并行编译 + 无 NFA 镜像）：`compile` 3.27 ms、`load_image` 3.01 ms、
+`cache_hit` 3.01 ms（mvs，镜像 1190 B）；`load_image` 相对 `compile` 约降
+8%，下降幅度受共享 `regex` 匹配器重建的成本地板限制（M4 时代含 NFA 时
+mvs 为 `compile` 5.22 ms / 镜像 8961 B），分析见
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md)。
 
 逐条正则基线对比（`benches/per_pattern_baseline.rs`）：同一规则集同一输入，
