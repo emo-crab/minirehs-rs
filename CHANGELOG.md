@@ -6,6 +6,19 @@
 
 ### Changed
 
+- M7 (round 3): the Aho-Corasick event→candidate marking in the `mvs`
+  backend was changed from per-`(event × pattern)` writes to
+  per-literal dedup-then-expand, enabled only when the rule set is large
+  (>256 patterns) and shares a literal with fan-out >= 8 (small rule sets
+  keep the per-event path, so there is no regression). On dense large rule
+  sets a short literal is shared by hundreds of rules (e.g. a 2-byte literal
+  shared by 876 GetRequest rules), so a single scan wrote `present`/offset
+  bookkeeping thousands of redundant times; deduping by literal removes that.
+  Hit sets are byte-identical — only the marking overhead changes. Measured
+  (located, `--profile test`, GetRequest4265): DenseHTTP16K 1.25 -> 2.43 MB/s
+  (0.40x -> 0.76x vs Go) and Zero16K 19.36 -> 22.46 MB/s (0.98x -> 1.14x, now
+  ahead of Go).
+
 - M7: `mvs` backend reworked for the Go-upstream benchmark — the Glushkov
   bit-parallel NFA verification path was removed (measured ~4.4× slower than
   the shared `regex` matcher) and replaced with Aho-Corasick required-literal
@@ -42,8 +55,8 @@
   `exist` report-all existence / `located` precise offsets) and two
   profiles (`--profile test` / `--profile release`), plus compile time.
   Headline (`--profile test`): Rust mvs beats Go mvs on the primary
-  `match_any` caliber (2.24×, release 1.83×) and on `exist` (1.60× / 1.43×)
-  and `located` (5.34× / 4.67×). `tests/godiff.rs` is the Go-stdlib (RE2)
+  `match_any` caliber (2.31×, release 1.86×) and on `exist` (1.60× / 1.44×)
+  and `located` (5.44× / 4.88×). `tests/godiff.rs` is the Go-stdlib (RE2)
   hit-set differential over the 81 rules × full corpus (byte-identical on
   valid UTF-8; rules 26/70 diverge only on invalid UTF-8 — a RE2-vs-`regex`
   engine difference, documented). Full tables, the honest slower-than-Go

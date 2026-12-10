@@ -15,6 +15,7 @@
 mod errors;
 mod literal;
 mod machine;
+mod marking;
 mod pattern;
 mod plan;
 mod prefilter;

@@ -5,6 +5,7 @@ use minirehs_per_pattern::{
 };
 
 use crate::errors::MvsError;
+use crate::marking::mark_prefilter;
 use crate::pattern::Pattern;
 use crate::prefilter::{build_prefilter, prefix_flags};
 use aho_corasick::AhoCorasick;
@@ -26,6 +27,15 @@ pub struct MvsPlan {
   pub(crate) always_on: Vec<usize>,
   /// 每个预过滤字面量所属的模式。
   pub(crate) lit_to_patterns: Vec<Vec<usize>>,
+  /// 可窗口化模式所用的字面量（按字面量 id 索引，值为空表示该字面量
+  /// 不属于任何可窗口化模式）。扫描时只为这些字面量维护最小/最大结束
+  /// 偏移，避免对无窗口模式做无谓的逐事件合并。
+  pub(crate) window_lits: Vec<Vec<usize>>,
+  /// group 是否含可窗口化模式（无则可跳过偏移追踪分配与合并）。
+  pub(crate) has_windowed: bool,
+  /// 预过滤字面量的最大模式 fan-out（一个必需字面量被多少条模式共享）。
+  /// 大 fan-out 的字面量出现时逐事件展开成本高，扫描走字面量去重档。
+  pub(crate) max_fanout: usize,
   /// 每条模式的文本锚点标志 `(start, end)`，按编译顺序。
   pub(crate) anchors: Vec<(bool, bool)>,
   /// group 是否大小写不敏感（是则预过滤对数据做 ASCII 小写化）。
@@ -67,6 +77,12 @@ impl MvsPlan {
     }
     let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
     let anchors = compiled.iter().map(|pat| pat.anchors).collect();
+    let window_lits = build_window_lits(&compiled, &lit_to_patterns);
+    // 只要有任何可窗口化模式就分配结束偏移区间（窗口化但无可预过滤
+    // 字面量的模式区间恒为 None，但 verify 仍会按索引读取）；偏移合并
+    // 本身只发生在可窗口化模式拥有字面量的字面量上（mark_prefilter）。
+    let has_windowed = compiled.iter().any(|p| p.window.is_some());
+    let max_fanout = lit_to_patterns.iter().map(|v| v.len()).max().unwrap_or(0);
     Ok(Arc::new(Self {
       per_pattern,
       anchors,
@@ -74,6 +90,9 @@ impl MvsPlan {
       ac,
       always_on,
       lit_to_patterns,
+      window_lits,
+      has_windowed,
+      max_fanout,
       case_insensitive,
       report_location,
     }))
@@ -104,48 +123,33 @@ impl MvsPlan {
     // 候选 = 常驻模式 ∪ 有字面量被预过滤触发的模式。可窗口化模式的
     // 字面量命中同时累积最小/最大结束偏移，供窗口验证。
     let mut present: Vec<bool> = vec![false; n];
-    let mut min_end: Vec<Option<usize>> = vec![None; n];
-    let mut max_end: Vec<Option<usize>> = vec![None; n];
+    // 字面量结束偏移区间只对可窗口化模式有意义：无窗口模式时不分配
+    // （大规则集上每扫一次省 2×n×16B 的零化开销）。
+    let mut min_end: Vec<Option<usize>> = if self.has_windowed {
+      vec![None; n]
+    } else {
+      Vec::new()
+    };
+    let mut max_end: Vec<Option<usize>> = if self.has_windowed {
+      vec![None; n]
+    } else {
+      Vec::new()
+    };
     for &index in &self.always_on {
       present[index] = true;
     }
-    if let Some(ac) = &self.ac {
-      // 某模式有任一必需字面量在任意位置出现即为候选。
-      // `find_overlapping_iter` 报告每一次出现（允许重叠），因此与更长
-      // 匹配共享起点的字面量也能被看到；非重叠的 `find_iter` 会丢掉它，
-      // 错误地剪掉该模式。
-      for mat in ac.find_overlapping_iter(prefilter) {
-        let lit_id = mat.pattern().as_usize();
-        if lit_id >= self.lit_to_patterns.len() {
-          continue;
-        }
-        let end = mat.end();
-        for &pattern in &self.lit_to_patterns[lit_id] {
-          present[pattern] = true;
-          min_end[pattern] = match min_end[pattern] {
-            Some(cur) => Some(cur.min(end)),
-            None => Some(end),
-          };
-          max_end[pattern] = match max_end[pattern] {
-            Some(cur) => Some(cur.max(end)),
-            None => Some(end),
-          };
-        }
-      }
-    }
+    mark_prefilter(self, prefilter, &mut present, &mut min_end, &mut max_end);
     for (index, pattern) in self.patterns.iter().enumerate() {
       if !present[index] {
         continue;
       }
+      // 仅可窗口化模式读取字面量结束偏移区间；无窗口模式跳过索引。
+      let (min_end_i, max_end_i) = match pattern.window {
+        Some(_) => (min_end[index], max_end[index]),
+        None => (None, None),
+      };
       if self
-        .verify(
-          index,
-          pattern,
-          min_end[index],
-          max_end[index],
-          data,
-          handler,
-        )
+        .verify(index, pattern, min_end_i, max_end_i, data, handler)
         .is_err()
       {
         return false;
@@ -234,4 +238,25 @@ impl MvsPlan {
   pub fn pattern_anchors(&self) -> &[(bool, bool)] {
     &self.anchors
   }
+}
+
+/// 计算每个字面量 id 是否属于某可窗口化模式（值为该模式的索引列表，
+/// 空表示不属于）。可窗口化模式必然携带字面量（窗口分析要求非空宽度），
+/// 故其字面量一定在 `lit_to_patterns` 中。
+pub(crate) fn build_window_lits(
+  patterns: &[crate::pattern::Pattern],
+  lit_to_patterns: &[Vec<usize>],
+) -> Vec<Vec<usize>> {
+  let mut out: Vec<Vec<usize>> = vec![Vec::new(); lit_to_patterns.len()];
+  for (pattern_index, pattern) in patterns.iter().enumerate() {
+    if pattern.window.is_none() {
+      continue;
+    }
+    for (lit_id, pats) in lit_to_patterns.iter().enumerate() {
+      if pats.contains(&pattern_index) {
+        out[lit_id].push(pattern_index);
+      }
+    }
+  }
+  out
 }

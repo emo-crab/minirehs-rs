@@ -115,6 +115,10 @@ pub fn load_machines(
   })?;
   let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
   let anchors = compiled.iter().map(|pat| pat.anchors).collect();
+  let window_lits = crate::plan::build_window_lits(&compiled, &lit_to_patterns);
+  // 与编译路径一致：任何可窗口化模式都分配区间（见 plan::compile 注释）。
+  let has_windowed = compiled.iter().any(|p| p.window.is_some());
+  let max_fanout = lit_to_patterns.iter().map(|v| v.len()).max().unwrap_or(0);
   Ok(Arc::new(MvsPlan {
     per_pattern,
     anchors,
@@ -122,6 +126,9 @@ pub fn load_machines(
     ac,
     always_on,
     lit_to_patterns,
+    window_lits,
+    has_windowed,
+    max_fanout,
     case_insensitive,
     report_location,
   }))
