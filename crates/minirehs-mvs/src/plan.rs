@@ -6,6 +6,7 @@ use minirehs_per_pattern::{
 
 use crate::errors::MvsError;
 use crate::marking::mark_prefilter;
+use crate::nfa_run;
 use crate::pattern::Pattern;
 use crate::prefilter::{build_prefilter, prefix_flags};
 use aho_corasick::AhoCorasick;
@@ -201,6 +202,26 @@ impl MvsPlan {
     };
     let window = &data[lo..hi];
     if self.report_location {
+      // 可路由模式由位并行 NFA 在窗口内直接枚举命中（语义与共享
+      // `regex` 一致，见 `nfa` 模块判据）；不可路由者走共享 `regex`。
+      if let Some(nfa) = pattern.nfa.as_ref() {
+        let mut stopped = false;
+        nfa_run::find_all(nfa, window, &mut |from, to| {
+          if stopped {
+            return false;
+          }
+          stopped = !handler(Hit {
+            pattern: index,
+            from: Some(from + lo),
+            to: Some(to + lo),
+          });
+          !stopped
+        });
+        if stopped {
+          return Err(());
+        }
+        return Ok(());
+      }
       for hit in find_all_hits_bytes(&self.per_pattern, index, window) {
         // 精确模式恒上报字节偏移；`None` 兜底不可达，但保留它使
         // 偏移平移保持全函数。
@@ -218,8 +239,14 @@ impl MvsPlan {
       }
       return Ok(());
     }
-    // 存在性用 find 快路径（与 is_match 判定相同，实测更快）。
-    if has_match_bytes(&self.per_pattern, index, window)
+    // 存在性快门：可路由模式走 NFA 存在性判定（首个命中即停，比共享
+    // `regex` 的 `find` 快路径更廉价）；其余走 `regex` `find` 快路径。
+    let matched = if let Some(nfa) = pattern.nfa.as_ref() {
+      nfa_run::exists(nfa, window)
+    } else {
+      has_match_bytes(&self.per_pattern, index, window)
+    };
+    if matched
       && !handler(Hit {
         pattern: index,
         from: None,

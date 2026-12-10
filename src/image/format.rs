@@ -28,7 +28,7 @@ pub(crate) const MAGIC: [u8; 4] = *b"REHS";
 ///
 /// 提升版本必须与读取端改动配套：旧版本的镜像以
 /// [`Error::ImageIncompatible`] 拒绝，而不是猜测解读。
-pub(crate) const IMAGE_VERSION: u32 = 3;
+pub(crate) const IMAGE_VERSION: u32 = 4;
 
 /// 头部总字节数（`payload` 从此处开始）：magic(4) + version(4)
 /// + backend(1) + flags(1) + min_literal_len(4) + n_patterns(4) + identity(8)。

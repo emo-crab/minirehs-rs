@@ -6,6 +6,42 @@
 
 ### Changed
 
+- M8: re-added a clean-room u64 bit-parallel Glushkov NFA to the `mvs`
+  backend as the verification kernel for routable patterns (located
+  full-match enumeration + existence fast-path), compiled from the exact
+  HIR and stored in the image machine blob (format 3 -> 4,
+  `IMAGE_FORMAT.md`; older images refused by version). This is an
+  independent re-implementation (state-vector recurrence
+  `active = ((grad prev-follow) union first) & reach[byte]`, leftmost
+  non-overlap locator in the spirit of hyperscan LimEx / Go
+  `nfa_find_loc`), not code reuse. Routing is conservative (compile-time):
+  only patterns that contain a character class, are width-bounded, and are
+  not case-folded-literal classes route to the NFA; pure literals (incl.
+  bounded literal reps like `foo{2}`), unbounded reps (`*`/`+`/`{n,}`),
+  case-folded-literal classes (`(?i)` single-letter `[uU]`), and all
+  alternation/lookaround/unicode/non-ASCII constructs fall back to the
+  shared `regex`. On the real rule sets the NFA routes 0/81 (MITM) and
+  0/4265 (GetRequest) — a structural no-op there, so zero regression by
+  construction — and N/N on the synthetic scale, where it is net-positive
+  (located N500 +10%, N1000 +22% vs M7) by replacing per-candidate shared-
+  `regex` full-match with a single NFA pass. Hit sets for routed patterns
+  are byte-identical to the shared `regex` `find_iter` (leftmost
+  non-overlap; on alternation-free classes leftmost-first ==
+  leftmost-longest), covered by a three-way NFA-vs-regex-vs-Go differential
+  group. The N>=300 synthetic located target (Rust >= Go, test profile) is
+  NOT met: Rust 161-174 MB/s vs Go 500-576 MB/s (0.29-0.35x). A cost
+  breakdown shows the gap is entirely in the aho-corasick prefilter
+  (AC-only 220-230 MB/s is the ceiling; ~80% of scan time), not
+  verification — M7 already exhausted the prefilter (OR->AND clauses) and
+  marking paths to the same ceiling, and M8 confirms verification is no
+  longer the bottleneck. The only remaining lever is an authorized
+  std::arch SSE2/AVX2 (runtime cpuid + scalar fallback) or a home-grown
+  LimEx-style merged-NFA SIMD prefilter, which is new-kernel work
+  (aho-corasick has no stateful API to accelerate; must close ~2.5-3.6x
+  while keeping all existing wins regression-free) and is reported as a
+  follow-up stage for Member decision, not delivered here. See
+  RUNTIME_PERFORMANCE.md "M8" section for the full A/B tables.
+
 - M7 (round 4): the `mvs` prefilter changed from OR-of-required-literals to
   AND-of-clauses — each pattern's required literals are split into
   top-level-concatenation clauses and the pattern becomes a verification

@@ -152,3 +152,118 @@ fn windowed_scan_matches_oracle() {
     );
   }
 }
+
+// ---- NFA 内核差分：被路由模式与 `regex` oracle 逐字节一致 + 保守路由 ----
+
+/// 被路由模式（NFA 可构造）的命中序列必须与 `regex::bytes` 的
+/// `find_iter`（左最非重叠全匹配）逐字节一致。
+#[test]
+fn nfa_routed_matches_regex_oracle() {
+  // (表达式, 输入)：覆盖多字节字面量、单字节类、有界重复、星号/加号、
+  // 连接、嵌套捕获、多次出现与边界。
+  let cases: &[(&str, &str)] = &[
+    // 全部为"含字符类且宽度有界"的可路由模式：
+    (
+      "tok[0-9a-f]{4,8}",
+      "tok00001zabcd1234 tokdeadbeef tok12 tokabcd",
+    ),
+    ("[0-9]{3}", "12 12345 999 123 123456"),
+    ("[a-f]{2}", "beef1234cafe 99"),
+    ("[0-9a-f]{4,8}", "abcd1234 99 abc"),
+    ("[ab]{2,3}", "ababa ab a aa ababab"),
+    ("[0-9][a-f]", "1a 2b x1 a2 1g"),
+    ("cafe[0-9]{2,4}", "cafe12 cafe1234 cafe1 cafe cafe12345"),
+    ("x[y-z]{3}", "xyzz x yz xyzq xzzz"),
+    ("[0-9a-f]{1,3}g", "ag b2g abcdefg g abc"),
+  ];
+  for (expr, data) in cases {
+    let Some(nfa) = crate::nfa::Nfa::build(&hir(expr)) else {
+      panic!("pattern {expr:?} should be NFA-routable");
+    };
+    let mut got: Vec<(usize, usize)> = Vec::new();
+    crate::nfa_run::find_all(&nfa, data.as_bytes(), &mut |f, t| {
+      got.push((f, t));
+      true
+    });
+    let re = regex::bytes::Regex::new(expr).expect("regex compile");
+    let want: Vec<(usize, usize)> = re
+      .find_iter(data.as_bytes())
+      .map(|m| (m.start(), m.end()))
+      .collect();
+    assert_eq!(got, want, "pattern {expr:?} data {data:?}: NFA != regex");
+  }
+}
+
+/// 存在性快门：被路由模式 `nfa_run::exists` 与 `regex::is_match` 一致。
+#[test]
+fn nfa_routed_exists_matches_regex() {
+  // 被路由者（含字符类且宽度有界）：NFA 存在性判定与 `regex::is_match` 一致。
+  let routed: &[(&str, &str)] = &[
+    ("tok[0-9a-f]{4,8}", "tok12"),
+    ("tok[0-9a-f]{4,8}", "tokabcd"),
+    ("[0-9]{3}", "12"),
+    ("[0-9]{3}", "12345"),
+    ("[ab]{2,3}", "a"),
+    ("cafe[0-9]{2,4}", "cafe12"),
+  ];
+  for (expr, data) in routed {
+    let nfa = crate::nfa::Nfa::build(&hir(expr)).expect("routable");
+    let re = regex::bytes::Regex::new(expr).expect("regex compile");
+    assert_eq!(
+      crate::nfa_run::exists(&nfa, data.as_bytes()),
+      re.is_match(data.as_bytes()),
+      "routed pattern {expr:?} data {data:?}: exists mismatch"
+    );
+  }
+  // 不可路由者：Nfa::build 返回 None（回退共享 regex），这里核对判据本身。
+  let fallback: &[&str] = &["admin", "[0-9]{3,}", "a*", "x", "foo{2}", "a{2,3}"];
+  for expr in fallback {
+    assert!(
+      crate::nfa::Nfa::build(&hir(expr)).is_none(),
+      "pattern {expr:?} must fall back to regex"
+    );
+  }
+}
+
+/// 保守路由判据：判据外的构造一律回退（`Nfa::build` 返回 `None`），
+/// 绝不改变语义。
+#[test]
+fn nfa_routing_is_conservative() {
+  // 这些模式含判据外构造，必须回退共享 `regex`。
+  let non_routable: &[&str] = &[
+    "admin",     // 纯字面量（regex 字面量快路径更快，不路由）
+    "token=abc", // 纯字面量
+    "x",         // 纯字面量（单字符）
+    "[a-f]+",    // 无界重复
+    "[0-9]{3,}", // 无界重复
+    "(ab)+",     // 无界重复
+    "ab{1,2}c",  // 无界重复（末位字面量 {1,2}）
+    "foo{2}",    // 字面量有界重复（纯字面量，宽度固定，不路由）
+    "a{2,3}",    // 字面量有界重复（纯字面量，不路由）
+    "a{1,2}b",   // 字面量有界重复（纯字面量，不路由）
+    "a?a",       // 字面量可选（纯字面量，不路由）
+    "ab?c",      // 字面量可选（纯字面量，不路由）
+    "a+|aa",     // 交替（不同长度，不并入类）
+    "a|ab",      // 交替（不同长度）
+    "ab|ba",     // 交替
+    "^admin",    // 前锚
+    "admin$",    // 后锚
+    "\\bfoo\\b", // 词边界
+    "[^a]",      // 否定到 Unicode
+    ".",         // 任意（Unicode）
+    "\\d",       // Unicode 数字
+    "\\w+",      // Unicode 词
+    "café",      // 非 ASCII 字面量
+    "a*",        // 可空（min=0 无必选）
+    "a?",        // 可空
+    "a*?",       // 非贪心
+    "x{0,2}",    // 可空重复
+    "a\\bc",     // 中缀断言
+  ];
+  for expr in non_routable {
+    assert!(
+      crate::nfa::Nfa::build(&hir(expr)).is_none(),
+      "pattern {expr:?} must be NON-routable (fallback to regex)"
+    );
+  }
+}

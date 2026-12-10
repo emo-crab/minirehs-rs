@@ -1,6 +1,8 @@
 use minirehs_per_pattern::{LitWindow, compute_window};
 use regex_syntax::hir::{Hir, HirKind};
 
+use crate::nfa::Nfa;
+
 use crate::errors::MvsError;
 
 /// mvs 计划中一条模式的编译形式。
@@ -19,6 +21,9 @@ pub(crate) struct Pattern {
   pub(crate) anchors: (bool, bool),
   /// 邻域窗口边界（模式可窗口化时）。
   pub(crate) window: Option<LitWindow>,
+  /// 可路由模式的位并行 NFA（语义与共享 `regex` 等价，见 `nfa` 模块判据）。
+  /// 为 `None` 时验证回退共享 `regex`。
+  pub(crate) nfa: Option<Nfa>,
 }
 
 impl Pattern {
@@ -51,10 +56,17 @@ impl Pattern {
     } else {
       compute_window(&exact)
     };
+    // 大小写不敏感不路由 NFA（精确 HIR 与折叠语义不同）；其余按保守判据尝试。
+    let nfa = if case_insensitive {
+      None
+    } else {
+      Nfa::build(&exact)
+    };
     Ok(Self {
       clauses,
       anchors,
       window,
+      nfa,
     })
   }
 }

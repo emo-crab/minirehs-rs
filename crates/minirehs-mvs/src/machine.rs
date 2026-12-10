@@ -56,7 +56,27 @@ fn write_pattern(w: &mut Writer, pattern: &Pattern) {
       w.u32(window.tail as u32);
     }
     None => w.u8(0),
+  };
+  write_nfa(w, pattern.nfa.as_ref());
+}
+
+/// 写出可路由模式的 NFA 机器态（无则 `u8 0`）：
+/// `u8 1 | u8 npos | reach[256] | follow[npos] | u64 first | u64 accept`。
+fn write_nfa(w: &mut Writer, nfa: Option<&crate::nfa::Nfa>) {
+  let Some(nfa) = nfa else {
+    w.u8(0);
+    return;
+  };
+  w.u8(1);
+  w.u8(nfa.npos as u8);
+  for &row in &nfa.reach {
+    w.u64(row);
   }
+  for &row in &nfa.follow {
+    w.u64(row);
+  }
+  w.u64(nfa.first);
+  w.u64(nfa.accept);
 }
 
 fn read_pattern(r: &mut Reader) -> Option<Pattern> {
@@ -79,11 +99,38 @@ fn read_pattern(r: &mut Reader) -> Option<Pattern> {
     }),
     _ => None,
   };
+  let nfa = read_nfa(r)?;
   Some(Pattern {
     clauses,
     anchors: (anchor_start, anchor_end),
     window,
+    nfa,
   })
+}
+
+/// 解析 NFA 机器态；缺省 `u8 0` 表示无 NFA（回退共享 `regex`）。
+fn read_nfa(r: &mut Reader) -> Option<Option<crate::nfa::Nfa>> {
+  let has = r.u8()?;
+  if has != 1 {
+    return Some(None);
+  }
+  let npos = r.u8()? as usize;
+  if npos == 0 || npos > 64 {
+    return None;
+  }
+  let mut reach = [0u64; 256];
+  for row in reach.iter_mut() {
+    *row = r.u64()?;
+  }
+  let mut follow = Vec::with_capacity(npos);
+  for _ in 0..npos {
+    follow.push(r.u64()?);
+  }
+  let first = r.u64()?;
+  let accept = r.u64()?;
+  Some(Some(crate::nfa::Nfa::from_parts(
+    reach, follow, first, accept, npos,
+  )))
 }
 
 /// 从镜像机器 blob 及其表达式重建 mvs 计划。
