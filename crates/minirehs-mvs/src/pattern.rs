@@ -5,14 +5,16 @@ use crate::errors::MvsError;
 
 /// mvs 计划中一条模式的编译形式。
 ///
-/// `literals` 是必需字面量（OR 语义），喂给 group 级 Aho-Corasick
-/// 预过滤，已归一化（大小写不敏感 group 做了 ASCII 小写化）；`literals`
+/// `clauses` 是必需字面量子句（AND 语义），喂给 group 级 Aho-Corasick
+/// 预过滤，已归一化（大小写不敏感 group 做了 ASCII 小写化）；`clauses`
 /// 为空的模式是常驻模式，每次扫描都验证。命中判定与精确偏移由共享
 /// `regex` 匹配器提供。`window` 只在模式可窗口化时（绝不大小写不敏感、
 /// 宽度有界、无零宽断言、不能匹配空串）为 `Some`。
 pub(crate) struct Pattern {
-  /// 供预过滤的必需字面量（OR 语义），已归一化。
-  pub(crate) literals: Vec<Vec<u8>>,
+  /// 供预过滤的必需字面量**子句**（AND 语义，见 `literal::required_clauses`）：
+  /// 任何匹配都包含每个子句中的至少一个字面量，子句内字面量是 OR。已归一化。
+  /// `clauses` 为空的模式是常驻模式，每次扫描都验证。
+  pub(crate) clauses: Vec<Vec<Vec<u8>>>,
   /// 供 group 元数据的顶层锚定 `(start, end)`（文本与行锚点）。
   pub(crate) anchors: (bool, bool),
   /// 邻域窗口边界（模式可窗口化时）。
@@ -36,11 +38,11 @@ impl Pattern {
     index: usize,
   ) -> Result<Self, MvsError> {
     let exact = parse(expression, false, dot_all, multiline, index)?;
-    let raw_literals = crate::literal::required_literals(&exact, min_literal_len);
-    let literals = if case_insensitive {
-      ascii_safe_literals(&raw_literals)
+    let raw_clauses = crate::literal::required_clauses(&exact, min_literal_len);
+    let clauses = if case_insensitive {
+      ascii_safe_clauses(&raw_clauses)
     } else {
-      raw_literals
+      raw_clauses
     };
     let anchors = anchoring_of(&exact);
     // 折叠可能改变匹配字节宽度，因此大小写不敏感模式不窗口化。
@@ -50,7 +52,7 @@ impl Pattern {
       compute_window(&exact)
     };
     Ok(Self {
-      literals,
+      clauses,
       anchors,
       window,
     })
@@ -79,22 +81,29 @@ fn parse(
 /// 只保留纯 ASCII 字面量并做 ASCII 小写化，供大小写不敏感 group
 /// 的预过滤使用。
 ///
-/// 非 ASCII 字面量被丢弃（该模式对预过滤而言降级为常驻）：其大小写
-/// 折叠按字节不同（如 `e`/`E`），ASCII 小写化扫描可能漏掉它们。ASCII
-/// 字面量在数据做 ASCII 小写化后的匹配结果与折叠后的匹配完全一致。
-pub(crate) fn ascii_safe_literals(literals: &[Vec<u8>]) -> Vec<Vec<u8>> {
-  let mut out = Vec::with_capacity(literals.len());
-  for lit in literals {
-    if lit.iter().any(|&b| b >= 0x80) {
-      continue;
-    }
-    let mut lowered = lit.clone();
-    for b in lowered.iter_mut() {
-      if (*b as char).is_ascii_uppercase() {
-        *b = b.to_ascii_lowercase();
+/// 非 ASCII 字面量被丢弃（大小写折叠按字节不同，如 `e`/`E`，ASCII 小写化
+/// 扫描会漏掉它们）；ASCII 字面量在数据做 ASCII 小写化后的匹配结果与折叠后
+/// 的匹配完全一致。某子句的字面量全部非 ASCII 时该子句无法被预过滤满足，
+/// 整条模式随之降级为常驻（每次扫描都验证，正确性不受影响）。
+pub(crate) fn ascii_safe_clauses(clauses: &[Vec<Vec<u8>>]) -> Vec<Vec<Vec<u8>>> {
+  let mut out = Vec::with_capacity(clauses.len());
+  for clause in clauses {
+    let mut kept: Vec<Vec<u8>> = Vec::with_capacity(clause.len());
+    for lit in clause {
+      if lit.iter().any(|&b| b >= 0x80) {
+        continue;
       }
+      let mut lowered = lit.clone();
+      for b in lowered.iter_mut() {
+        if (*b as char).is_ascii_uppercase() {
+          *b = b.to_ascii_lowercase();
+        }
+      }
+      kept.push(lowered);
     }
-    out.push(lowered);
+    if !kept.is_empty() {
+      out.push(kept);
+    }
   }
   out
 }

@@ -5,7 +5,7 @@
 //! `tests/mvs_diff.rs` 与 `tests/gooracle.rs` 逐字节差分覆盖。
 
 use crate::literal::required_literals;
-use crate::pattern::{anchoring_of, ascii_safe_literals};
+use crate::pattern::{anchoring_of, ascii_safe_clauses};
 use regex_syntax::ParserBuilder;
 
 /// 把 `expression` 解析为精确 HIR（禁用大小写折叠）。
@@ -52,13 +52,16 @@ fn literal_extraction() {
 }
 
 #[test]
-fn ascii_safe_literals_drop_non_ascii() {
+fn ascii_safe_clauses_drop_non_ascii() {
   // 非 ASCII 字面量被丢弃（大小写折叠按字节不同，会造成漏报）。
-  let out = ascii_safe_literals(&[b"abc".to_vec(), "café".as_bytes().to_vec()]);
-  assert_eq!(out, vec![b"abc".to_vec()]);
+  let out = ascii_safe_clauses(&[vec![b"abc".to_vec(), "café".as_bytes().to_vec()]]);
+  assert_eq!(out, vec![vec![b"abc".to_vec()]]);
   // ASCII 字面量做小写化。
-  let out = ascii_safe_literals(&[b"AbC".to_vec()]);
-  assert_eq!(out, vec![b"abc".to_vec()]);
+  let out = ascii_safe_clauses(&[vec![b"AbC".to_vec()]]);
+  assert_eq!(out, vec![vec![b"abc".to_vec()]]);
+  // 子句内全部非 ASCII 时整条子句丢弃（模式降级为常驻）。
+  let out = ascii_safe_clauses(&[vec!["café".as_bytes().to_vec()]]);
+  assert_eq!(out, Vec::<Vec<Vec<u8>>>::new());
 }
 
 #[test]

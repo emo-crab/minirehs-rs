@@ -14,10 +14,55 @@ use regex_syntax::hir::{Class, Hir, HirKind};
 /// - 捕获直接透传；其余（断言、空、`*`/`?`）不贡献。
 ///
 /// 结果为空的模式是常驻模式：每次扫描都验证，而不是走预过滤。
+#[cfg(test)]
 pub(crate) fn required_literals(hir: &Hir, min_len: usize) -> Vec<Vec<u8>> {
   let mut out: Vec<Vec<u8>> = Vec::new();
   collect(hir, min_len, &mut out);
   out
+}
+
+/// 提取 `hir` 的必需字面量**子句**（AND 语义）：每个子句是一组"至少需出现
+/// 其一"的字面量，模式的任何匹配都包含**每个**非空子句中的至少一个字面量。
+///
+/// 与 [`required_literals`]（拍平成 OR 集合）相比，这里保留了顶层连接
+/// （concat）结构：`abc.*xyz` 的任何匹配必然同时包含 `abc` 段与 `xyz` 段，
+/// 拆成两个子句后预过滤可要求两者都满足（AND），候选更少而命中集合不变。
+/// 顶层交替（alternation）没有"全部必需"结构，其分支字面量合为单个子句
+/// （等价 OR）。提取的保守性规则与 [`required_literals`] 一致。
+pub(crate) fn required_clauses(hir: &Hir, min_len: usize) -> Vec<Vec<Vec<u8>>> {
+  match hir.kind() {
+    HirKind::Alternation(_) => {
+      let mut out = Vec::new();
+      collect(hir, min_len, &mut out);
+      if out.is_empty() {
+        Vec::new()
+      } else {
+        vec![out]
+      }
+    }
+    HirKind::Concat(subs) => {
+      // 每个子节点一个子句；无字面量贡献的子节点（断言、`*`、`?`、空等）
+      // 匹配不要求其内容，产出空子句时被丢弃。
+      let mut clauses: Vec<Vec<Vec<u8>>> = Vec::new();
+      for sub in subs {
+        let mut clause = Vec::new();
+        collect(sub, min_len, &mut clause);
+        if !clause.is_empty() {
+          clauses.push(clause);
+        }
+      }
+      clauses
+    }
+    _ => {
+      let mut out = Vec::new();
+      collect(hir, min_len, &mut out);
+      if out.is_empty() {
+        Vec::new()
+      } else {
+        vec![out]
+      }
+    }
+  }
 }
 
 /// 递归收集必需字面量到 `out`（允许重复；预过滤在构建时去重）。

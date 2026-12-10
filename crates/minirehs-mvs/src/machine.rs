@@ -1,8 +1,8 @@
 //! mvs 机器编解码器：把编译机器态编/解码为 `.rehs` 镜像携带的不透明
 //! 机器 blob，并从中重建计划。
 //!
-//! blob 保存加载从镜像恢复的全部内容：每条模式归一化后的必需字面量、
-//! 文本锚点与可窗口化时的邻域窗口。它有意不保存 `regex` 匹配器或预过滤
+//! blob 保存加载从镜像恢复的全部内容：每条模式归一化后的必需字面量子句
+//! （AND 语义，见 `literal::required_clauses`）、文本锚点与可窗口化时的邻域窗口。它有意不保存 `regex` 匹配器或预过滤
 //! 状态——那些在加载时重建（匹配器是依赖黑盒，Aho-Corasick 预过滤可由
 //! 字面量廉价重建）。
 
@@ -40,9 +40,12 @@ pub fn decode(buf: &[u8]) -> Option<Vec<Pattern>> {
 }
 
 fn write_pattern(w: &mut Writer, pattern: &Pattern) {
-  w.u32(pattern.literals.len() as u32);
-  for lit in &pattern.literals {
-    w.bytes_len(lit);
+  w.u32(pattern.clauses.len() as u32);
+  for clause in &pattern.clauses {
+    w.u32(clause.len() as u32);
+    for lit in clause {
+      w.bytes_len(lit);
+    }
   }
   w.u8(pattern.anchors.0 as u8);
   w.u8(pattern.anchors.1 as u8);
@@ -57,10 +60,15 @@ fn write_pattern(w: &mut Writer, pattern: &Pattern) {
 }
 
 fn read_pattern(r: &mut Reader) -> Option<Pattern> {
-  let n_literals = r.u32()? as usize;
-  let mut literals = Vec::with_capacity(n_literals);
-  for _ in 0..n_literals {
-    literals.push(r.bytes()?.to_vec());
+  let n_clauses = r.u32()? as usize;
+  let mut clauses: Vec<Vec<Vec<u8>>> = Vec::with_capacity(n_clauses);
+  for _ in 0..n_clauses {
+    let n_lits = r.u32()? as usize;
+    let mut clause: Vec<Vec<u8>> = Vec::with_capacity(n_lits);
+    for _ in 0..n_lits {
+      clause.push(r.bytes()?.to_vec());
+    }
+    clauses.push(clause);
   }
   let anchor_start = r.u8()? != 0;
   let anchor_end = r.u8()? != 0;
@@ -72,7 +80,7 @@ fn read_pattern(r: &mut Reader) -> Option<Pattern> {
     _ => None,
   };
   Some(Pattern {
-    literals,
+    clauses,
     anchors: (anchor_start, anchor_end),
     window,
   })
@@ -113,22 +121,22 @@ pub fn load_machines(
       err.message()
     )
   })?;
-  let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
+  let prefilter = build_prefilter(&compiled);
   let anchors = compiled.iter().map(|pat| pat.anchors).collect();
-  let window_lits = crate::plan::build_window_lits(&compiled, &lit_to_patterns);
   // 与编译路径一致：任何可窗口化模式都分配区间（见 plan::compile 注释）。
   let has_windowed = compiled.iter().any(|p| p.window.is_some());
-  let max_fanout = lit_to_patterns.iter().map(|v| v.len()).max().unwrap_or(0);
   Ok(Arc::new(MvsPlan {
     per_pattern,
     anchors,
     patterns: compiled,
-    ac,
-    always_on,
-    lit_to_patterns,
-    window_lits,
+    ac: prefilter.ac,
+    always_on: prefilter.always_on,
+    lit_to_clauses: prefilter.lit_to_clauses,
+    clause_count: prefilter.clause_count,
+    clause_to_patterns: prefilter.clause_to_patterns,
+    pattern_clauses: prefilter.pattern_clauses,
+    pattern_lits: prefilter.pattern_lits,
     has_windowed,
-    max_fanout,
     case_insensitive,
     report_location,
   }))

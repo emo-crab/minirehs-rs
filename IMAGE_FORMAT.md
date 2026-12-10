@@ -28,7 +28,7 @@
 | 偏移 | 字段 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | 0 | magic | `[u8;4]` | ASCII `REHS` |
-| 4 | version | `u32` | 当前 = 2（v1 携带 mvs 的 Glushkov NFA，已废弃；版本不符即 `ImageIncompatible`） |
+| 4 | version | `u32` | 当前 = 3（v1 携带 mvs 的 Glushkov NFA、v2 为 OR 字面量预过滤，均已废弃；版本不符即 `ImageIncompatible`） |
 | 8 | backend | `u8` | `1`=mvs，`2`=engine（per_pattern 不可导出） |
 | 9 | flags | `u8` | bit0 case_insensitive / bit1 dot_all / bit2 multiline / bit3 report_location |
 | 10 | min_literal_len | `u32` | 最小必需字面量长度 |
@@ -51,8 +51,9 @@ machine_blob 必须恰好占满；`payload` 末尾不允许多余字节（否则
 
 每条规则顺序：
 
-- `u32 n_literals`，每条 `u32 len` + `len` 字节（已归一化的必需字面量，
-  OR 语义；空列表 = 常驻模式）
+- `u32 n_clauses`，每条子句 `u32 n_literals` + 每条 `u32 len` + `len` 字节
+  （已归一化的必需字面量子句；AND-of-clauses 语义：任何匹配都包含每个
+  子句中的至少一个字面量，子句内是 OR；空列表 = 常驻模式）
 - `u8 anchored_start`，`u8 anchored_end`（顶层文本锚，供元数据）
 - `u8 has_window`（1/0）；有窗口时 `u32 head` + `u32 tail`（邻域窗口边界，
   大小写不敏感规则恒为 0）
@@ -60,6 +61,11 @@ machine_blob 必须恰好占满；`payload` 末尾不允许多余字节（否则
 v1 → v2 变更：mvs 后端由"Glushkov 位并行 NFA + 字面量预过滤"改为"字面量
 预过滤 + 共享 `regex` 匹配器窗口验证"（NFA 验证路径被移除，见 M7），
 机器态随之只含字面量/锚定/窗口。
+
+v2 → v3 变更：mvs 机器态的字面量由"OR 集合"改为"AND 子句"（见 M7 四轮）：
+每条规则的必需字面量按顶层连接拆成子句，扫描时要求每个子句都有字面量
+出现才验证该模式（候选更少、命中集合不变）。blob 布局因此多一层子句
+嵌套，v2 镜像不再兼容（按版本拒绝，不猜测）。
 
 ### engine machine_blob
 

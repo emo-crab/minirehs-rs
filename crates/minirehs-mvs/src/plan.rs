@@ -25,17 +25,19 @@ pub struct MvsPlan {
   pub(crate) ac: Option<AhoCorasick>,
   /// 每次扫描都运行的模式（无可用字面量，或已降级）。
   pub(crate) always_on: Vec<usize>,
-  /// 每个预过滤字面量所属的模式。
-  pub(crate) lit_to_patterns: Vec<Vec<usize>>,
-  /// 可窗口化模式所用的字面量（按字面量 id 索引，值为空表示该字面量
-  /// 不属于任何可窗口化模式）。扫描时只为这些字面量维护最小/最大结束
-  /// 偏移，避免对无窗口模式做无谓的逐事件合并。
-  pub(crate) window_lits: Vec<Vec<usize>>,
+  /// 每个预过滤字面量所属的条款（子句）id 列表。
+  pub(crate) lit_to_clauses: Vec<Vec<usize>>,
+  /// 全部条款数（一条模式每个 AND 子句一个条款）。
+  pub(crate) clause_count: usize,
+  /// 每个条款所属的模式。
+  pub(crate) clause_to_patterns: Vec<Vec<usize>>,
+  /// 每条模式的条款 id 列表（常驻模式为空）。
+  pub(crate) pattern_clauses: Vec<Vec<usize>>,
+  /// 每条模式全部必需字面量（跨子句并集，去重），供可窗口化模式合并
+  /// 字面量结束偏移区间。
+  pub(crate) pattern_lits: Vec<Vec<usize>>,
   /// group 是否含可窗口化模式（无则可跳过偏移追踪分配与合并）。
   pub(crate) has_windowed: bool,
-  /// 预过滤字面量的最大模式 fan-out（一个必需字面量被多少条模式共享）。
-  /// 大 fan-out 的字面量出现时逐事件展开成本高，扫描走字面量去重档。
-  pub(crate) max_fanout: usize,
   /// 每条模式的文本锚点标志 `(start, end)`，按编译顺序。
   pub(crate) anchors: Vec<(bool, bool)>,
   /// group 是否大小写不敏感（是则预过滤对数据做 ASCII 小写化）。
@@ -75,24 +77,24 @@ impl MvsPlan {
       )?;
       compiled.push(pattern);
     }
-    let (ac, lit_to_patterns, always_on) = build_prefilter(&compiled);
+    let prefilter = build_prefilter(&compiled);
     let anchors = compiled.iter().map(|pat| pat.anchors).collect();
-    let window_lits = build_window_lits(&compiled, &lit_to_patterns);
     // 只要有任何可窗口化模式就分配结束偏移区间（窗口化但无可预过滤
     // 字面量的模式区间恒为 None，但 verify 仍会按索引读取）；偏移合并
     // 本身只发生在可窗口化模式拥有字面量的字面量上（mark_prefilter）。
     let has_windowed = compiled.iter().any(|p| p.window.is_some());
-    let max_fanout = lit_to_patterns.iter().map(|v| v.len()).max().unwrap_or(0);
     Ok(Arc::new(Self {
       per_pattern,
       anchors,
       patterns: compiled,
-      ac,
-      always_on,
-      lit_to_patterns,
-      window_lits,
+      ac: prefilter.ac,
+      always_on: prefilter.always_on,
+      lit_to_clauses: prefilter.lit_to_clauses,
+      clause_count: prefilter.clause_count,
+      clause_to_patterns: prefilter.clause_to_patterns,
+      pattern_clauses: prefilter.pattern_clauses,
+      pattern_lits: prefilter.pattern_lits,
       has_windowed,
-      max_fanout,
       case_insensitive,
       report_location,
     }))
@@ -138,7 +140,16 @@ impl MvsPlan {
     for &index in &self.always_on {
       present[index] = true;
     }
-    mark_prefilter(self, prefilter, &mut present, &mut min_end, &mut max_end);
+    if let Some(ac) = &self.ac {
+      mark_prefilter(
+        self,
+        ac,
+        prefilter,
+        &mut present,
+        &mut min_end,
+        &mut max_end,
+      );
+    }
     for (index, pattern) in self.patterns.iter().enumerate() {
       if !present[index] {
         continue;
@@ -238,25 +249,4 @@ impl MvsPlan {
   pub fn pattern_anchors(&self) -> &[(bool, bool)] {
     &self.anchors
   }
-}
-
-/// 计算每个字面量 id 是否属于某可窗口化模式（值为该模式的索引列表，
-/// 空表示不属于）。可窗口化模式必然携带字面量（窗口分析要求非空宽度），
-/// 故其字面量一定在 `lit_to_patterns` 中。
-pub(crate) fn build_window_lits(
-  patterns: &[crate::pattern::Pattern],
-  lit_to_patterns: &[Vec<usize>],
-) -> Vec<Vec<usize>> {
-  let mut out: Vec<Vec<usize>> = vec![Vec::new(); lit_to_patterns.len()];
-  for (pattern_index, pattern) in patterns.iter().enumerate() {
-    if pattern.window.is_none() {
-      continue;
-    }
-    for (lit_id, pats) in lit_to_patterns.iter().enumerate() {
-      if pats.contains(&pattern_index) {
-        out[lit_id].push(pattern_index);
-      }
-    }
-  }
-  out
 }

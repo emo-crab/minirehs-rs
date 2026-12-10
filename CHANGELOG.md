@@ -6,6 +6,31 @@
 
 ### Changed
 
+- M7 (round 4): the `mvs` prefilter changed from OR-of-required-literals to
+  AND-of-clauses — each pattern's required literals are split into
+  top-level-concatenation clauses and the pattern becomes a verification
+  candidate only when every clause has at least one literal fire (literals
+  inside a clause stay OR). On top-level-concatenated WAF rules this cuts
+  candidates by 99%+ (HTTP912: ~1450 -> single digits per 912-byte record),
+  so the shared-`regex` verification cost largely disappears. Hit sets are
+  byte-identical to the OR version (godiff / mvs_diff / engine_diff all
+  green). Marking bookkeeping (candidate set, clause-fired flags,
+  per-literal offset ranges) moved into a thread-local scratch reused across
+  scans, with a per-scan generation to disambiguate literal intervals, so
+  repeated same-thread scans stop reallocating. For case-insensitive
+  patterns a clause whose literals are all non-ASCII cannot be satisfied by
+  the byte-level ASCII folding, so the whole pattern degrades to always-on
+  (verified every scan; correctness preserved). The clause structure now
+  lives in the image machine blob, so the mvs image format bumped 2 -> 3
+  (`IMAGE_FORMAT.md`); older images are refused by version, not guessed at.
+  Measured (located, `--profile test`, GetRequest4265): HTTP912 0.73 ->
+  11.21 MB/s (0.19x -> 2.84x vs Go), DenseHTTP16K 2.43 -> 7.96 (0.76x ->
+  2.49x), Zero16K 22.46 -> 21.70 (1.14x -> 1.11x), Sparse16K 174.38 ->
+  204.65 (inside Go's own 135-228 noise band). Synthetic scale is
+  unchanged in substance (N1000 102.54 MB/s, 0.20x vs Go): the remaining
+  gap is per-candidate `regex` full-match throughput vs the Go C99 SIMD
+  kernel, which the no-FFI pure-Rust red line cannot close.
+
 - M7 (round 3): the Aho-Corasick event→candidate marking in the `mvs`
   backend was changed from per-`(event × pattern)` writes to
   per-literal dedup-then-expand, enabled only when the rule set is large

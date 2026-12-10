@@ -160,11 +160,12 @@ O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`
 benchmark 同源（MITM 81 条 / GetRequest 4265 条取两侧可编译交集，全量语料
 + Go 场景 payload），先过命中集合差分（`tests/godiff.rs`，Go stdlib RE2
 oracle）再进 bench。主口径 `match_any`（早停存在性）Rust mvs 两档 profile
-均反超 Go mvs（test 2.31x / release 1.86x），`exist`（1.60x / 1.44x）与
-`located`（5.44x / 4.88x）同向反超；密集大规则集的 located 档经 AC 标记
-字面量去重（M7 三轮）后回到同档（Zero16K 1.14x 反超），`HTTP912` 与合成
-规模仍慢于 Go（纯 Rust 匹配器 vs C99 SIMD 内核，诚实记录），完整表与复现
-命令见 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"对比 Go 上游"节。
+均反超 Go mvs（test 2.35x / release 1.84x），`exist`（1.62x / 1.44x）与
+`located`（5.63x / 4.71x）同向反超；密集大规则集 GetRequest4265 的 located
+档经 AC 标记字面量去重（M7 三轮）与 AND 子句预过滤（M7 四轮）后四档全部
+反超或持平 Go（test 档 HTTP912 2.84x、Zero16K 1.11x），合成规模 N≥300 仍慢于
+Go（纯 Rust 匹配器 vs C99 SIMD 内核，诚实记录），完整表与复现命令见
+[RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"对比 Go 上游"节。
 
 复现：
 
