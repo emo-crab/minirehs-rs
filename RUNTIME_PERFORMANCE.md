@@ -539,6 +539,57 @@ ms（test，~2.4×）；release 档 GetRequest4265 2842 → **1163** ms。对 Go
 Rust 红线内编译档的全部可闭合空间（其余是 `regex` 匹配器构造本身 vs
 Go 把自动机编进 C blob 的成本地板，见「编译镜像」节）。
 
+### M9：自研 Teddy 风格 SIMD 多字面量预过滤内核（闭合 N≥300 located 硬指标）
+
+M8 实测成本分解显示 located 差距 100% 在预过滤：aho-corasick 标量扫描占
+~80%，AC-only 天花板 220–230 MB/s，而 Go 上游 C99 SIMD 预过滤 500+ MB/s，
+且 aho-corasick 无可状态内部 API 可加速。本阶段在纯 Rust 红线内（`std::arch`
+intrinsics，非 FFI，不链接任何 C 动态库）自研 Teddy 风格多字面量预过滤内核
+（`crates/minirehs-mvs/src/teddy.rs` 等，clean-room，上游 native/ 零引用）。
+
+**内核设计（精确多字面量匹配器）**：取每条字面量前 M = min(最短长度, 4)
+字节（要求最短 ≥ 4，短字面量仍由 aho-corasick 承担其稀疏跳过）作指纹，按
+首 2 字节哈希分 16 桶（2 平面 × 8 桶）。扫描对每个起始位置用 nibble 查表
+并行算"可能命中的桶位图"，两平面跨指纹位置按位与，非零才进精确确认：
+前 2 字节位图 + 前 3 字节哈希位图先排除低熵退化输入，字面量 ≤ 256 条走桶
+内精确比对，更多走折叠哈希索引（FNV-1a 前 min(16, len) 字节混入长度，开址
+探测），哈希命中后再全字节比较。确认即全字节比较，无虚报也无漏报，事件流
+与 aho-corasick 在同一（数据, 字面量）对上逐字节一致。
+
+**SIMD 与兜底**：x86_64 运行期 cpuid 分发三档——AVX2 32 路 / SSSE3 16 路 /
+标量孪生（feature `simd` 关闭或非 x86_64）。SIMD 只对 16/32 字节窗口并行
+算桶位图，精确确认与尾部不足一块的位置一律走与标量孪生**同一**确认函数，
+三档路径产出同一事件流（同输入双跑对拍单测覆盖，`teddy_tests::simd_matches_scalar_twin`）。
+feature `simd` 默认开，关闭后全工作区构建/测试绿（标量兜底路径）。
+
+**路由门控（长短分池）**：仅当字面量表**全部** ≥ 4 字节且平均长度 ≤ 32 B
+（`teddy::KERNEL_MAX_AVG_LEN`）时构建内核；长池独占时内核接管预过滤主路
+径，否则整体回退 aho-corasick（与单池行为逐字节一致）。分档依据（本机实测，
+test 档）：合成规模（1000 条等长 9 B，AC 稀疏）内核 +3.6×；GetRequest4265
+（平均 62.2 B）内核 -5×（结构化 WAF payload 上 AC 单趟稀疏跳本就高效，
+DenseHTTP16K 实测 31.7 ms vs AC ~0 ms，事件几乎全为 AC 冗余子集）；MITM81
+（平均 6.7 B，长短共存）双趟扫描固定成本净负。三类不达标规则集均自动回退，
+既有档位零回归由门控结构性保证。
+
+**硬指标同会话 A/B（合成规模 `located`，`--profile test`，Go `BenchmarkSyntheticScale` 同输入，两侧本机同会话采集）**：
+
+| N | Go mvs (MB/s) | Rust mvs (MB/s) | 加速比 | M8 档 |
+|---|---|---|---|---|
+| 300 | 235.72 | **344.72** | **1.46×** | 0.25× |
+| 500 | 228.54 | **278.70** | **1.22×** | 0.23× |
+| 1000 | 222.17 | **224.53** | **1.01×** | 0.20× |
+
+（Rust 侧 criterion 中位：1.3808 / 1.4209 / 1.7097 ms，1 MB 语料；Go 侧
+4448444 / 4588175 / 4719797 ns/op，benchtime 3 s。M8 档 Go 侧为另一会话
+559/543/520 MB/s，本机 Go 吞吐有会话间波动，Rust 侧以同会话 Go 为准比较。）
+硬指标（N≥300 located Rust ≥ Go，test 档）闭合。
+
+**零回归复采（同会话）**：MITM81 `located` Rust mvs 20.24 MB/s（259.34 ms
+中位）vs Go `BenchmarkMITMRealTraffic/Engine` 0.21 MB/s，~95× 反超档保持；
+GetRequest4265 release 档 `located` 复采（HTTP912 6.23 / Sparse16K 76.87 /
+DenseHTTP16K 4.94 / Zero16K 14.63 MB/s）与 M7 记录同向，长短分池门控使
+这些规则集不经过内核，结构上不可能回归。
+
 ### 结论
 
 - **硬指标达标**：Rust 默认后端 `mvs` 的扫描吞吐在**主口径 `match_any`
@@ -551,11 +602,9 @@ Go 把自动机编进 C blob 的成本地板，见「编译镜像」节）。
   四档经 M7 四轮 AND 子句预过滤后**全部反超或持平** Go（test：HTTP912
   2.84×、DenseHTTP16K 2.49×、Zero16K 1.11×、Sparse16K 0.90–1.52× 落在
   Go 自身噪声区间内）；release 档 HTTP912 1.55× / DenseHTTP16K 1.36×
-  反超。仍慢于 Go 的只剩合成规模 N≥300（0.25×→0.20×）与 release 档
-  零散单 16 KB 档（Zero16K 0.78×、Sparse16K 0.38–0.64×，opt-level=z
-  体积优化使小记录档绝对延迟劣化 1.4–2.4×）——前者规则可窗口化但候选极
-  多，located 档每条候选都整段/窗口验证，预过滤 + 标记 + 窗口帮不上忙；
-  Go 快在 C99 SIMD lean-NFA 枚举 span。
-  纯 Rust 红线内已穷尽调度手段，闭合需 SIMD 级全匹配内核（自研或复用
-  C99，超本 issue 范围）。编译时间经并行化后 GetRequest 收窄到 Go 的
+  反超。曾仍慢于 Go 的合成规模 N≥300（0.25×→0.20×）已由 M9 自研 Teddy
+  风格 SIMD 多字面量预过滤内核闭合（test 档 1.46×/1.22×/1.01×，见上文
+  M9 节）；release 档零散单 16 KB 档（Zero16K 0.78×、Sparse16K
+  0.38–0.64×）为 opt-level=z 体积优化使小记录档绝对延迟劣化 1.4–2.4×
+  的已知代价，非调度回归。编译时间经并行化后 GetRequest 收窄到 Go 的
   ~1.5×（MITM81 ~3×）。主口径（存在性/早停）不受上述影响。

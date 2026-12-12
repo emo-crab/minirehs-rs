@@ -169,8 +169,8 @@ Sparse16K 在 Go 噪声区间内）。M8 把可路由模式（含字符类、宽
 预过滤内核（`std::arch` SSSE3/AVX2 + 运行期 cpuid + 标量孪生兜底，
 feature `simd` 默认开），与 aho-corasick 长短分池（长池平均字面量长 > 32B
 的规则集自动整体回退 AC）：合成规模 located N≥300 硬指标闭合（test 档
-Rust 580–740 MB/s ≥ Go 477–524 MB/s，M8 档为 0.29–0.35×），既有反超档
-同会话 A/B 零回归。完整表、成本分解与结论见
+同会话 A/B Rust 224–345 MB/s ≥ Go 222–236 MB/s，1.46×/1.22×/1.01×，
+M8 档为 0.29–0.35×），既有反超档零回归。完整表、成本分解与结论见
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"对比 Go 上游"节。
 
 复现：

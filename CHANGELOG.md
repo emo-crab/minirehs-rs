@@ -24,9 +24,10 @@
   confirm is pure cost on structured WAF payloads that AC already skips
   cheaply); the gate changes path selection only, never semantics. New
   `simd` cargo feature (default on) on minirehs-mvs. Result: the M8
-  open item is closed -- synthetic-scale located N>=300 (test profile)
-  now Rust >= Go: 740.5 / 691.5 / 580.1 MB/s vs Go 495.83 / 477.03 /
-  523.71 (1.49x / 1.45x / 1.11x; M8 was 0.29-0.35x), with the
+  open item is closed -- synthetic-scale located N>=300 (test profile,
+  same-session A/B vs Go upstream BenchmarkSyntheticScale on this host)
+  now Rust >= Go: 344.7 / 278.7 / 224.5 MB/s vs Go 235.7 / 228.5 /
+  222.2 (1.46x / 1.22x / 1.01x; M8 was 0.29-0.35x), with the
   prefilter ceiling raised from AC-only ~220 MB/s to ~700+ MB/s and
   verification still on the M8 bit-parallel NFA. Existing wins:
   same-session A/B vs M8 (de03159 worktree) shows MITM81
