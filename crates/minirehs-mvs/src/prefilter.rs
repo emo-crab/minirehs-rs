@@ -3,11 +3,12 @@
 use aho_corasick::AhoCorasick;
 
 use crate::pattern::Pattern;
+use crate::teddy::{MIN_LEN as TEDDY_MIN_LEN, Teddy};
 
 /// 由各模式的必需字面量**子句**构建 group 级预过滤。
 ///
 /// 返回的 `GroupPrefilter` 字段：
-/// - `ac`：覆盖全部字面量的预过滤（无任何字面量时 `None`）；
+/// - `ac`：覆盖全部字面量的预过滤（内核启用或无字面量时 `None`）；
 /// - `lit_to_clauses[lit]`：该字面量所属的条款 id 列表；
 /// - `clause_count`：全部条款数（一条模式每个 AND 子句一个条款）；
 /// - `clause_to_patterns[clause]`：该条款所属的模式；
@@ -31,6 +32,10 @@ pub(crate) struct GroupPrefilter {
   pub(crate) pattern_clauses: Vec<Vec<usize>>,
   pub(crate) pattern_lits: Vec<Vec<usize>>,
   pub(crate) always_on: Vec<usize>,
+  /// Teddy SIMD 多字面量预过滤（字面量表全 >= [`TEDDY_MIN_LEN`] 且平均
+  /// 长度在门槛内时启用，池即全量字面量表；否则 `None`，`ac` 覆盖全部
+  /// 字面量，两者互斥）。
+  pub(crate) teddy: Option<Teddy>,
 }
 
 pub(crate) fn build_prefilter(patterns: &[Pattern]) -> GroupPrefilter {
@@ -71,13 +76,26 @@ pub(crate) fn build_prefilter(patterns: &[Pattern]) -> GroupPrefilter {
     pattern_clauses.push((start..clause_count).collect());
     pattern_lits.push(lits);
   }
-  let ac = if literals.is_empty() {
-    None
+  // 预过滤双路径（互斥，只选路径不影响语义）：字面量表**全部** >=
+  // TEDDY_MIN_LEN 且平均长度在 `teddy::KERNEL_MAX_AVG_LEN` 门槛内时走
+  // 自研 SIMD 内核（池即全量字面量表，事件 id 与 `lit_to_clauses` 同
+  // 序，无需映射）；否则（存在短字面量或长字面量为主）走全量
+  // aho-corasick。长短共存时内核 + AC 双趟扫描的固定成本净负（真实
+  // 规则集实测 1.5–3.4%），长字面量为主的规则集上内核每门通过位置的
+  // 折叠哈希确认同样是纯成本（见 `teddy::KERNEL_MAX_AVG_LEN` 文档）。
+  let all_long = !literals.is_empty() && literals.iter().all(|l| l.len() >= TEDDY_MIN_LEN);
+  let teddy = if all_long {
+    Teddy::build(&literals)
   } else {
-    AhoCorasick::builder()
+    None
+  };
+  let ac = match &teddy {
+    Some(_) => None,
+    None if literals.is_empty() => None,
+    None => AhoCorasick::builder()
       .match_kind(aho_corasick::MatchKind::Standard)
       .build(&literals)
-      .ok()
+      .ok(),
   };
   let clause_to_patterns = build_clause_to_patterns(&pattern_clauses, clause_count);
   GroupPrefilter {
@@ -88,6 +106,7 @@ pub(crate) fn build_prefilter(patterns: &[Pattern]) -> GroupPrefilter {
     pattern_clauses,
     pattern_lits,
     always_on,
+    teddy,
   }
 }
 

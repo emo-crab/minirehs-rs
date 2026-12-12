@@ -156,18 +156,21 @@ O(N_patterns x N_bytes)；主口径 `is_match`（存在性）、次口径 `find`
 基线与 per_pattern 的命中集合差分测试见 `tests/baseline_diff.rs`。该节边界：
 对比对象是"逐条 regex 扫描"，不是 Go 上游。
 
-对比 Go 上游（`benches/go_compare.rs`，M7+M8）：规则集、payload 与 Go 上游
-benchmark 同源（MITM 81 条 / GetRequest 4265 条取两侧可编译交集，全量语料
-+ Go 场景 payload），先过命中集合差分（`tests/godiff.rs`，Go stdlib RE2
-oracle）再进 bench。主口径 `match_any`（早停存在性）Rust mvs 两档 profile
-均反超 Go mvs（test 3.95x，release 1.84x 量级），`exist` 与 `located` 同向
-反超；密集大规则集 GetRequest4265 的 located 四档全部反超或持平 Go（test
-档 HTTP912 2.93x、DenseHTTP16K 2.57x、Zero16K 1.13x、Sparse16K 在 Go 噪声
-区间内）。M8 把可路由模式（含字符类、宽度有界、非大小写折叠字面量）的
-验证改为自研位并行 NFA 全匹配枚举（镜像 v4），对两个回归防护档是结构
-no-op（零回归），对合成规模净正（N500–N1000 +10%~+22%）；合成规模 N≥300
-仍为 Go 的 0.29–0.35×，缺口已在 aho-corasick 预过滤（~80% 扫描成本，非
-验证），完整表、成本分解与结论见
+对比 Go 上游（`benches/go_compare.rs`，M7+M8+M9）：规则集、payload 与 Go
+上游 benchmark 同源（MITM 81 条 / GetRequest 4265 条取两侧可编译交集，全量
+语料 + Go 场景 payload），先过命中集合差分（`tests/godiff.rs`，Go stdlib
+RE2 oracle）再进 bench。主口径 `match_any`（早停存在性）Rust mvs 两档
+profile 均反超 Go mvs（test 3.95x，release 1.84x 量级），`exist` 与
+`located` 同向反超；密集大规则集 GetRequest4265 的 located 四档全部反超或
+持平 Go（test 档 HTTP912 2.93x、DenseHTTP16K 2.57x、Zero16K 1.13x、
+Sparse16K 在 Go 噪声区间内）。M8 把可路由模式（含字符类、宽度有界、非
+大小写折叠字面量）的验证改为自研位并行 NFA 全匹配枚举（镜像 v4），对两个
+回归防护档是结构 no-op（零回归）。M9 交付自研 Teddy 风格 SIMD 多字面量
+预过滤内核（`std::arch` SSSE3/AVX2 + 运行期 cpuid + 标量孪生兜底，
+feature `simd` 默认开），与 aho-corasick 长短分池（长池平均字面量长 > 32B
+的规则集自动整体回退 AC）：合成规模 located N≥300 硬指标闭合（test 档
+Rust 580–740 MB/s ≥ Go 477–524 MB/s，M8 档为 0.29–0.35×），既有反超档
+同会话 A/B 零回归。完整表、成本分解与结论见
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) 的"对比 Go 上游"节。
 
 复现：

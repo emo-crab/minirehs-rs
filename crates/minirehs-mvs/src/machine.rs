@@ -179,6 +179,7 @@ pub fn load_machines(
     ac: prefilter.ac,
     always_on: prefilter.always_on,
     lit_to_clauses: prefilter.lit_to_clauses,
+    teddy: prefilter.teddy,
     clause_count: prefilter.clause_count,
     clause_to_patterns: prefilter.clause_to_patterns,
     pattern_clauses: prefilter.pattern_clauses,

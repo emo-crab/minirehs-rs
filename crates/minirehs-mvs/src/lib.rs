@@ -23,6 +23,13 @@ mod nfa_run;
 mod pattern;
 mod plan;
 mod prefilter;
+mod teddy;
+mod teddy_scan;
+#[cfg(all(feature = "simd", target_arch = "x86_64"))]
+mod teddy_simd;
+
+#[cfg(test)]
+mod teddy_tests;
 
 #[cfg(test)]
 mod tests;

@@ -15,3 +15,9 @@ minirehs-per-pattern = { path = "../minirehs-per-pattern" }
 regex = "1.13"
 regex-syntax = "0.8.12"
 thiserror = "2"
+
+[features]
+default = ["simd"]
+# 自研 SIMD 多字面量预过滤内核（x86_64 运行期 cpuid 分发，AVX2/SSSE3/标量孪生）。
+# 关闭后 mvs 预过滤走 aho-corasick + 纯标量 Teddy 构建（构建期不产 SIMD 指令）。
+simd = []

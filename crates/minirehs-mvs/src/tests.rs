@@ -106,6 +106,33 @@ fn window_classification() {
   assert!(p.window.is_none());
 }
 
+/// 长池独占（无短字面量）且平均长度在门槛内：内核启用（`ac` 为空），
+/// 命中集合与 oracle 一致——任一子句/字面量映射错位都会漏报或串子句。
+#[test]
+fn long_only_pool_engages_kernel() {
+  let patterns: Vec<String> = vec![
+    "tok00000z[0-9a-f]{4,8}".to_string(),
+    "admin".to_string(),
+    "xyzlong".to_string(),
+  ];
+  let plan =
+    crate::plan::MvsPlan::compile(&patterns, false, false, false, 2, true).expect("compile");
+  assert!(plan.teddy.is_some(), "long-only pool engages kernel");
+  assert!(plan.ac.is_none(), "no short literals -> AC pool empty");
+  let data = "tok00000zabcd tok00000z0123 admin xyzlong";
+  let mut got: Vec<(usize, usize, usize)> = Vec::new();
+  plan.scan(data, &mut |h| {
+    got.push((h.pattern, h.from.unwrap(), h.to.unwrap()));
+    true
+  });
+  got.sort_unstable();
+  assert_eq!(
+    got,
+    vec![(0, 0, 13), (0, 14, 27), (1, 28, 33), (2, 34, 41)],
+    "hits {got:?}"
+  );
+}
+
 #[test]
 fn windowed_scan_matches_oracle() {
   // 窗口化路径（含命中贴近输入头/尾的边界情形）必须与 per_pattern

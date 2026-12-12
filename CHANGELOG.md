@@ -6,6 +6,45 @@
 
 ### Changed
 
+- M9: home-grown Teddy-style SIMD multi-literal prefilter kernel for the
+  `mvs` backend (clean-room, `std::arch` intrinsics only: SSSE3 16-way /
+  AVX2 32-way with runtime cpuid dispatch, scalar twin as the non-x86_64
+  / feature-off fallback; no FFI, no C linkage). Literals are split by
+  length into two disjoint pools: short (< 4 bytes) stay in
+  aho-corasick, long (>= 4 bytes) go to the kernel (nibble-fingerprint
+  16-bucket gate + prefix-2/3 bitmaps + exact confirm, byte-exact
+  matcher). Pool-local literal ids map back to global ids at the marking
+  layer (`ac_to_global` / `teddy.to_global`); clause-trigger semantics are
+  unchanged and the merged event stream is byte-identical to a single
+  full AC. A build-time applicability gate
+  (`KERNEL_MAX_AVG_LEN = 32` on the long pool's average literal length)
+  returns the whole group to full aho-corasick for long-literal
+  rule sets (GetRequest4265: avg 62.2B, 4507/7265 literals >= 32B), where
+  the kernel was measured -5x (its per-gate-pass 16-byte fold-hash
+  confirm is pure cost on structured WAF payloads that AC already skips
+  cheaply); the gate changes path selection only, never semantics. New
+  `simd` cargo feature (default on) on minirehs-mvs. Result: the M8
+  open item is closed -- synthetic-scale located N>=300 (test profile)
+  now Rust >= Go: 740.5 / 691.5 / 580.1 MB/s vs Go 495.83 / 477.03 /
+  523.71 (1.49x / 1.45x / 1.11x; M8 was 0.29-0.35x), with the
+  prefilter ceiling raised from AC-only ~220 MB/s to ~700+ MB/s and
+  verification still on the M8 bit-parallel NFA. Existing wins:
+  same-session A/B vs M8 (de03159 worktree) shows MITM81
+  match_any/exist/located 53.30 / 23.04 / 19.81 MB/s (M8: 54.44 / 22.18
+  / 20.52) and GR4265 located HTTP912/Sparse16K/DenseHTTP16K/Zero16K
+  11.7 / 206 / 7.35 / 23.2 MB/s (M8: 11.7 / 197 / 7.7 / 24.2) -- all
+  within noise (the gated GR path is M8's exact full-AC path, kept
+  inline in the event loop). Release profile re-measured, no
+  regression (synth located 504 / 444 / 346 MB/s vs M8 190 / 173 /
+  150). Correctness: godiff / mvs_diff / gooracle three-way
+  differentials all green; SIMD paths byte-identical to the scalar twin
+  (16 differential test groups incl. low-entropy, block boundaries,
+  confirm-hash path); pool-mapping and gate regression tests added;
+  three-platform `cargo check` (windows-gnu / apple-darwin /
+  linux-musl) and `--no-default-features` builds pass. See
+  RUNTIME_PERFORMANCE.md "M9" section for the full A/B tables and cost
+  breakdown.
+
 - M8: re-added a clean-room u64 bit-parallel Glushkov NFA to the `mvs`
   backend as the verification kernel for routable patterns (located
   full-match enumeration + existence fast-path), compiled from the exact

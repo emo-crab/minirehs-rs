@@ -9,6 +9,7 @@ use crate::marking::mark_prefilter;
 use crate::nfa_run;
 use crate::pattern::Pattern;
 use crate::prefilter::{build_prefilter, prefix_flags};
+use crate::teddy::Teddy;
 use aho_corasick::AhoCorasick;
 
 /// mvs 后端的编译计划：覆盖各模式必需字面量的 group 级 Aho-Corasick
@@ -24,6 +25,10 @@ pub struct MvsPlan {
   /// 覆盖所有可预过滤字面量的预过滤；没有任何模式有可用字面量时为
   /// `None`（无可预过滤者）。
   pub(crate) ac: Option<AhoCorasick>,
+  /// Teddy SIMD 多字面量预过滤（字面量表全 >= 4 字节且平均长度在门槛
+  /// 内时启用，池即全量字面量表，事件 id 与 `lit_to_clauses` 同序；
+  /// 否则 `None`，`ac` 覆盖全部字面量；两者互斥）。
+  pub(crate) teddy: Option<Teddy>,
   /// 每次扫描都运行的模式（无可用字面量，或已降级）。
   pub(crate) always_on: Vec<usize>,
   /// 每个预过滤字面量所属的条款（子句）id 列表。
@@ -89,6 +94,7 @@ impl MvsPlan {
       anchors,
       patterns: compiled,
       ac: prefilter.ac,
+      teddy: prefilter.teddy,
       always_on: prefilter.always_on,
       lit_to_clauses: prefilter.lit_to_clauses,
       clause_count: prefilter.clause_count,
@@ -141,15 +147,8 @@ impl MvsPlan {
     for &index in &self.always_on {
       present[index] = true;
     }
-    if let Some(ac) = &self.ac {
-      mark_prefilter(
-        self,
-        ac,
-        prefilter,
-        &mut present,
-        &mut min_end,
-        &mut max_end,
-      );
+    if self.ac.is_some() || self.teddy.is_some() {
+      mark_prefilter(self, prefilter, &mut present, &mut min_end, &mut max_end);
     }
     for (index, pattern) in self.patterns.iter().enumerate() {
       if !present[index] {
