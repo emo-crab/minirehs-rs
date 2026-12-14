@@ -11,7 +11,7 @@ env:
 
 jobs:
   rustdoc:
-    if: github.repository == 'emo-rust/minirehs-rs'
+    if: github.repository == 'emo-crab/minirehs-rs'
     runs-on: ubuntu-latest
 
     steps:
