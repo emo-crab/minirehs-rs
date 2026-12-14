@@ -67,4 +67,3 @@ path = "examples/rehs-image/src/main.rs"
 [[example]]
 name = "embedded"
 path = "examples/embedded.rs"
-

@@ -104,7 +104,7 @@ impl EnginePlan {
     self.scan_scalar_bytes(data.as_bytes(), handler)
   }
 
-  /// [`scan_scalar`] 的字节入口。
+  /// [`Self::scan_scalar`] 的字节入口。
   pub fn scan_scalar_bytes(&self, data: &[u8], handler: &mut dyn FnMut(Hit) -> bool) -> bool {
     let owned_lower = if self.case_insensitive {
       Some(ascii_lower(data))
