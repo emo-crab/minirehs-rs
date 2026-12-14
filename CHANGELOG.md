@@ -6,6 +6,24 @@
 
 ### Changed
 
+- M10: full documentation rewrite in the Go upstream's concise style.
+  README.md, RUNTIME_PERFORMANCE.md, IMAGE_FORMAT.md rewritten; RUNTIME.md
+  (an M3-era draft overlapping RUNTIME_PERFORMANCE.md) removed. Performance
+  docs converge to one main table plus measurement口径 plus repro commands; the
+  per-milestone A/B process notes (M7 rounds, M8/M9 stage data) stay in this
+  CHANGELOG. Numbers
+  re-verified against HEAD 6129981 on 2026-12-14 (Go driver fair/grbench/
+  compile81 re-run; cargo bench go_compare/compile_store/per_pattern_baseline
+  re-run): MITM81 match_any 2.43x / exist 1.61x / located 5.58x (test),
+  synth located N300/500/1000 1.56x/1.52x/1.29x, mvs image 1407 B (v4 NFA
+  segment), GetRequest compile 1073 ms. Contract section keeps the godiff
+ 口径 (valid UTF-8 byte-exact; rules 26/70 known divergence on invalid
+  UTF-8), RE2 semantics and the ASCII-class difference note. Backends table
+  updated to post-M9 state (mvs = AND-clause AC/Teddy-SIMD prefilter +
+  bit-parallel NFA / shared-regex verification; engine = Teddy u64 prefilter +
+  neighborhood window; per_pattern = per-pattern regex, the Go stdlibBackend
+  counterpart). Image format doc aligned with v4. No code changed.
+
 - M9: home-grown Teddy-style SIMD multi-literal prefilter kernel for the
   `mvs` backend (clean-room, `std::arch` intrinsics only: SSSE3 16-way /
   AVX2 32-way with runtime cpuid dispatch, scalar twin as the non-x86_64
