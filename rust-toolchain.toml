@@ -1,0 +1,5 @@
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+
+# 参考 https://rust-lang.github.io/rustup/overrides.html

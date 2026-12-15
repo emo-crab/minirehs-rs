@@ -1,0 +1,91 @@
+[package]
+name = "minirehs"
+version = "0.1.0"
+edition = "2024"
+authors = ["root@kali-team.cn"]
+description = "Hyperscan-style compile-once/scan-once multi-regex batch matching engine in pure Rust."
+license = "GPL-3.0-or-later"
+repository = "https://github.com/emo-rust/minirehs-rs"
+documentation = "https://docs.rs/minirehs"
+keywords = ["regex", "multi-pattern", "hyperscan", "aho-corasick"]
+categories = ["text-processing"]
+# 发布 tarball 只含本包自身内容；子 crate（crates/）是独立发布的工作区成员，
+# 不重复打包，避免与各自 .crate 内容重复。
+include = [
+  "LICENSE",
+  "IMAGE_FORMAT.md",
+  "Cargo.toml",
+  "README.md",
+  "src/**/*.rs",
+  "tests/**/*.rs",
+  "tests/data/mitm_common81.json",
+  "benches/**/*.rs",
+  "examples/example.rs",
+  "examples/embedded.rs",
+  "examples/embedded-patterns.json",
+  "examples/rules.rehs",
+  "examples/rehs-image/src/**/*.rs",
+]
+# 更多键及其定义见 https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[workspace]
+members = ["crates/minirehs-per-pattern", "crates/minirehs-mvs", "crates/minirehs-engine"]
+
+# 参考 https://github.com/johnthagen/min-sized-rust
+[profile.release]
+opt-level = "z"     # 面向体积优化。
+lto = true          # 开启链接期优化
+codegen-units = 1   # 减少代码生成单元数以提升优化效果。
+panic = "abort"     # panic 时直接终止
+strip = true        # 自动剥离二进制的符号。
+
+[profile.dev.package."*"]
+opt-level = 3
+[profile.test]
+opt-level = 3
+lto = "thin"
+
+[profile.bench]
+lto = true
+codegen-units = 1
+opt-level = 3
+
+
+[dependencies]
+minirehs-per-pattern = { path = "crates/minirehs-per-pattern", version = "0.1.0" }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+crc32fast = "1"
+minirehs-mvs = { path = "crates/minirehs-mvs", version = "0.1.0" }
+minirehs-engine = { path = "crates/minirehs-engine", version = "0.1.0" }
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+argh = "0.1.19"
+criterion = "0.8"
+regex = "1.13"
+serde_json = "1"
+
+[[bench]]
+name = "throughput"
+harness = false
+
+[[bench]]
+name = "compile_store"
+harness = false
+
+[[bench]]
+name = "per_pattern_baseline"
+harness = false
+
+[[bench]]
+name = "go_compare"
+harness = false
+
+[[example]]
+name = "rehs-image"
+path = "examples/rehs-image/src/main.rs"
+
+[[example]]
+name = "embedded"
+path = "examples/embedded.rs"
