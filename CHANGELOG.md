@@ -11,7 +11,7 @@
   with a same-version/same-pace release policy. Root manifest and every
   sub-crate gained `description` / `license = "GPL-3.0-or-later"` / `repository` /
   `documentation` (docs.rs) / `keywords` / `categories` metadata; internal
-  path dependencies now also carry `version = "0.1.0"` so `cargo publish`
+  path dependencies now also carry `version = "0.1.1"` so `cargo publish`
   can resolve them from crates.io (the path declaration is stripped at
   publish time). Root `include` pruned: `crates/**/*.rs` no longer packed
   into the root tarball (the sub-crates are independent packages), while

@@ -20,7 +20,7 @@ minirehs = "0.1"            # 公共 API（Group / Options / Match / .rehs 镜�
 - `minirehs`：根包，公共 API 与默认 `mvs` 后端入口；
 - `minirehs-mvs` / `minirehs-engine` / `minirehs-per-pattern`：三个后端独立 crate，
   仅在使用根包之外的底层接口或单独做差分基线时才需要直接依赖；
-  根包对它们的依赖为 `path + version = "0.1.0"`，发布时 path 声明由 cargo 自动
+  根包对它们的依赖为 `path + version = "0.1.1"`，发布时 path 声明由 cargo 自动
   剥离、以 crates.io 版本解析。
 - 实际 `cargo publish` 动作不在本仓库当前里程碑范围内（发布就绪已验证，
   见 CHANGELOG M11 条目）。

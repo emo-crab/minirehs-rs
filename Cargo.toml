@@ -1,6 +1,6 @@
 [package]
 name = "minirehs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors = ["root@kali-team.cn"]
 description = "Hyperscan-style compile-once/scan-once multi-regex batch matching engine in pure Rust."
@@ -52,11 +52,11 @@ opt-level = 3
 
 
 [dependencies]
-minirehs-per-pattern = { path = "crates/minirehs-per-pattern", version = "0.1.0" }
+minirehs-per-pattern = { path = "crates/minirehs-per-pattern", version = "0.1.1" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 crc32fast = "1"
-minirehs-mvs = { path = "crates/minirehs-mvs", version = "0.1.0" }
-minirehs-engine = { path = "crates/minirehs-engine", version = "0.1.0" }
+minirehs-mvs = { path = "crates/minirehs-mvs", version = "0.1.1" }
+minirehs-engine = { path = "crates/minirehs-engine", version = "0.1.1" }
 thiserror = "2"
 tracing = "0.1"
 
