@@ -4,6 +4,35 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- M11: publish-readiness for the four-crate workspace (minirehs,
+  minirehs-mvs, minirehs-engine, minirehs-per-pattern), all at version 0.1.0
+  with a same-version/same-pace release policy. Root manifest and every
+  sub-crate gained `description` / `license = "MIT"` / `repository` /
+  `documentation` (docs.rs) / `keywords` / `categories` metadata; internal
+  path dependencies now also carry `version = "0.1.0"` so `cargo publish`
+  can resolve them from crates.io (the path declaration is stripped at
+  publish time). Root `include` pruned: `crates/**/*.rs` no longer packed
+  into the root tarball (the sub-crates are independent packages), while
+  `tests/data/mitm_common81.json` (required by `include_str!` in
+  tests/godiff.rs), `benches/**/*.rs` and the documented examples stay
+  covered; LICENSE/README/IMAGE_FORMAT-adjacent docs included. Root
+  tarball verification: no `.multica/`, AGENTS.md, `examples/rtest.rs`
+  (Member debug probe, kept in git but excluded from the package and from
+  rustfmt via `#![rustfmt::skip]`), no `target/` artifacts. Each sub-crate
+  packages with `include = ["src/**/*.rs"]`. Downstream smoke test: the
+  packaged sub-crates plus a root-package equivalent compiled and ran as
+  an offline `cargo vendor` consumer (`match_any`/`find`/`count` correct).
+  `cargo build` / `test --workspace` / `clippy --all-targets
+  --all-features -D warnings` / `fmt --check` / `doc --no-deps` all green;
+  `cargo package` for the three sub-crates green; root `cargo package`
+  blocked only by the not-yet-published sub-crates on crates.io (expected
+  pre-publish ordering: publish per-pattern first, then mvs/engine, then
+  root). Package-name availability checked on crates.io on 2026-12-15:
+  all four names free. README gained an install/dependencies section.
+  No actual `cargo publish` performed.
+
 ### Changed
 
 - M10: full documentation rewrite in the Go upstream's concise style.

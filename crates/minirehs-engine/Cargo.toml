@@ -5,13 +5,18 @@ version = "0.1.0"
 authors = ["root@kali-team.cn"]
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/emo-rust/minirehs-rs"
+documentation = "https://docs.rs/minirehs-engine"
+keywords = ["regex", "aho-corasick", "bit-parallel"]
+categories = ["text-processing"]
+include = ["src/**/*.rs"]
 
 [lib]
 name = "minirehs_engine"
 
 [dependencies]
 aho-corasick = "1.1"
-minirehs-per-pattern = { path = "../minirehs-per-pattern" }
+minirehs-per-pattern = { path = "../minirehs-per-pattern", version = "0.1.0" }
 regex = "1.13"
 regex-syntax = "0.8.12"
 thiserror = "2"

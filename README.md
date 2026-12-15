@@ -8,6 +8,23 @@ minirehs-rs 是 [minirehs](https://github.com/yaklang/minirehs)（Go 多正则�
 纯 Rust 实现：无 cgo、不链接 C 库、不引入外部 SIMD 内核；命中判定由 `regex` crate 给出
 （RE2 语义，leftmost、无回溯）。
 
+## 安装 / 依赖
+
+发布到 crates.io 后按工作区四包同版本发布（当前 0.1.0），下游按需引入：
+
+```toml
+[dependencies]
+minirehs = "0.1"            # 公共 API（Group / Options / Match / .rehs 镜像）
+```
+
+- `minirehs`：根包，公共 API 与默认 `mvs` 后端入口；
+- `minirehs-mvs` / `minirehs-engine` / `minirehs-per-pattern`：三个后端独立 crate，
+  仅在使用根包之外的底层接口或单独做差分基线时才需要直接依赖；
+  根包对它们的依赖为 `path + version = "0.1.0"`，发布时 path 声明由 cargo 自动
+  剥离、以 crates.io 版本解析。
+- 实际 `cargo publish` 动作不在本仓库当前里程碑范围内（发布就绪已验证，
+  见 CHANGELOG M11 条目）。
+
 ## 快速开始
 
 ```rust

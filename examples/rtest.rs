@@ -1,3 +1,5 @@
+// Member 的历史调试探针，保持原始写法；`#[rustfmt::skip]` 使其不纳入格式检查。
+#[rustfmt::skip]
 fn main() {
     // regex crate ground truth: does `.` match arbitrary bytes?
     let re = regex::bytes::Regex::new("a.c").unwrap();
