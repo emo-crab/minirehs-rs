@@ -10,7 +10,7 @@ jobs:
   ci:
     name: CI
     needs: [ test,rustfmt,clippy ]
-    if: startsWith(github.repository, 'emo-rust/') && github.actor != 'dependabot[bot]'
+    if: startsWith(github.repository, 'emo-crab/') && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Done
