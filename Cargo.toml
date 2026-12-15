@@ -1,0 +1,69 @@
+[package]
+name = "minirehs"
+version = "0.1.0"
+edition = "2024"
+authors = ["root@kali-team.cn"]
+include = ["LICENSE", "Cargo.toml", "src/**/*.rs", "crates/**/*.rs", "examples/**/*.rs", "examples/**/src/**/*.rs", "tests/**/*.rs", "README.md"]
+# 更多键及其定义见 https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[workspace]
+members = ["crates/minirehs-per-pattern", "crates/minirehs-mvs", "crates/minirehs-engine"]
+
+# 参考 https://github.com/johnthagen/min-sized-rust
+[profile.release]
+opt-level = "z"     # 面向体积优化。
+lto = true          # 开启链接期优化
+codegen-units = 1   # 减少代码生成单元数以提升优化效果。
+panic = "abort"     # panic 时直接终止
+strip = true        # 自动剥离二进制的符号。
+
+[profile.dev.package."*"]
+opt-level = 3
+[profile.test]
+opt-level = 3
+lto = "thin"
+
+[profile.bench]
+lto = true
+codegen-units = 1
+opt-level = 3
+
+
+[dependencies]
+minirehs-per-pattern = { path = "crates/minirehs-per-pattern" }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+crc32fast = "1"
+minirehs-mvs = { path = "crates/minirehs-mvs" }
+minirehs-engine = { path = "crates/minirehs-engine" }
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+argh = "0.1.19"
+criterion = "0.8"
+regex = "1.13"
+serde_json = "1"
+
+[[bench]]
+name = "throughput"
+harness = false
+
+[[bench]]
+name = "compile_store"
+harness = false
+
+[[bench]]
+name = "per_pattern_baseline"
+harness = false
+
+[[bench]]
+name = "go_compare"
+harness = false
+
+[[example]]
+name = "rehs-image"
+path = "examples/rehs-image/src/main.rs"
+
+[[example]]
+name = "embedded"
+path = "examples/embedded.rs"

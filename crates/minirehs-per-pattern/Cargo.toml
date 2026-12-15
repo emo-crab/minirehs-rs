@@ -1,0 +1,15 @@
+[package]
+name = "minirehs-per-pattern"
+description = "per_pattern backend of minirehs: per-pattern regex matching, correctness oracle and baseline."
+version = "0.1.0"
+authors = ["root@kali-team.cn"]
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "minirehs_per_pattern"
+
+[dependencies]
+regex = "1.13"
+regex-syntax = "0.8.12"
+thiserror = "2"

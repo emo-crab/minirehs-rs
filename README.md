@@ -141,7 +141,7 @@ cargo fmt --all --check
 
 ## License 与致谢
 
-MIT，见 `LICENSE`。致谢：
+见 `LICENSE`。致谢：
 
 [minirehs](https://github.com/yaklang/minirehs)（Go 实现，API 语义与
 compile-then-scan 模型对标对象）、[Hyperscan](https://github.com/intel/hyperscan)

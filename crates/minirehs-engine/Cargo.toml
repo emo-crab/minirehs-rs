@@ -1,0 +1,17 @@
+[package]
+name = "minirehs-engine"
+description = "engine backend of minirehs: Teddy bit-parallel multi-literal prefilter with neighborhood-window verification, plus a scalar Aho-Corasick reference path."
+version = "0.1.0"
+authors = ["root@kali-team.cn"]
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "minirehs_engine"
+
+[dependencies]
+aho-corasick = "1.1"
+minirehs-per-pattern = { path = "../minirehs-per-pattern" }
+regex = "1.13"
+regex-syntax = "0.8.12"
+thiserror = "2"
